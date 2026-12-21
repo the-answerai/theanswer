@@ -587,6 +587,16 @@ class ExtendedLunaryHandler extends LunaryHandler {
     }
 }
 
+/**
+ * trackingMetadata key that the server sets, and only the server, to the verified caller of a public
+ * route (an Auth0 user identified for analytics, never for auth). Any client value is stripped first.
+ */
+export const VERIFIED_USER_TRACKING_KEY = 'verified_user_id'
+
+/** The user a trace belongs to: the authenticated user, else the verified caller of a public route. */
+export const getTraceUserId = (options: ICommonObject): string | undefined =>
+    options?.user?.id ?? options?.trackingMetadata?.[VERIFIED_USER_TRACKING_KEY] ?? undefined
+
 export const additionalCallbacks = async (nodeData: INodeData, options: ICommonObject) => {
     try {
         const analytic = applyEnvAnalyticsOverrides(options.analytic)
@@ -686,7 +696,7 @@ export const additionalCallbacks = async (nodeData: INodeData, options: ICommonO
                         chatflowName: chatflow.name,
                         chatId: options.chatId,
                         chatflowid: options.chatflowid,
-                        userId: options?.user?.id,
+                        userId: getTraceUserId(options),
                         // Billing fields - use billingStripeCustomerId (billedUserId pattern: req.user?.id || chatflow.userId)
                         // This is who gets billed, which may differ from the authenticated user
                         customerId: options.billingStripeCustomerId || options.user?.stripeCustomerId,
@@ -713,7 +723,7 @@ export const additionalCallbacks = async (nodeData: INodeData, options: ICommonO
                     const handlerConfig: ICommonObject = {
                         ...langFuseOptions,
                         metadata: metadata,
-                        userId: options?.user?.id,
+                        userId: getTraceUserId(options),
                         sessionId: options.sessionId,
                         tags: [
                             `Name:${chatflow.name}`,
@@ -743,7 +753,7 @@ export const additionalCallbacks = async (nodeData: INodeData, options: ICommonO
                                         ...(options.messageId ? [`chatmessage_id:${options.messageId}`] : [])
                                     ],
                                     metadata,
-                                    userId: options?.user?.id,
+                                    userId: getTraceUserId(options),
                                     sessionId: options.sessionId,
                                     version: chatflow.updatedDate
                                 })
@@ -1239,12 +1249,12 @@ export class AnalyticHandler {
                         langfuseTraceClient = langfuse.trace({
                             name: this.options.chatflowName || name,
                             sessionId: this.options.chatId,
-                            userId: this.options.user?.id,
+                            userId: getTraceUserId(this.options),
                             metadata: {
                                 chatflowid: this.options.chatflowid || this.options.chatflowId,
                                 chatflowName: this.options.chatflowName,
                                 chatId: this.options.chatId,
-                                userId: this.options.user?.id,
+                                userId: getTraceUserId(this.options),
                                 organizationId: this.options.user?.organizationId,
                                 messageId: this.options.messageId,
                                 sessionId: this.options.sessionId || this.options.chatId,
@@ -1264,12 +1274,12 @@ export class AnalyticHandler {
                     langfuseTraceClient = langfuse.trace({
                         name: this.options.chatflowName || name,
                         sessionId: this.options.chatId,
-                        userId: this.options.user?.id,
+                        userId: getTraceUserId(this.options),
                         metadata: {
                             chatflowid: this.options.chatflowid || this.options.chatflowId,
                             chatflowName: this.options.chatflowName,
                             chatId: this.options.chatId,
-                            userId: this.options.user?.id,
+                            userId: getTraceUserId(this.options),
                             organizationId: this.options.user?.organizationId,
                             messageId: this.options.messageId,
                             sessionId: this.options.sessionId || this.options.chatId,

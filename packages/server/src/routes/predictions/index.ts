@@ -1,6 +1,8 @@
 import express from 'express'
 import predictionsController from '../../controllers/predictions'
 import { getMulterStorage } from '../../utils'
+import { getRunningExpressApp } from '../../utils/getRunningExpressApp'
+import { identifyAnalyticsUser } from '../../middlewares/authentication/identifyAnalyticsUser'
 
 const router = express.Router()
 
@@ -11,6 +13,8 @@ router.post(
     ['/', '/:id'],
     getMulterStorage().array('files'),
     predictionsController.getRateLimiterMiddleware,
+    // Names the Auth0 caller (browser extension) on the Langfuse trace only; req.user stays unset.
+    identifyAnalyticsUser(() => getRunningExpressApp().AppDataSource),
     predictionsController.createPrediction
 )
 

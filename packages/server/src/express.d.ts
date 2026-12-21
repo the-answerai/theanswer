@@ -5,6 +5,8 @@ declare global {
         interface Request {
             io?: Server
             user?: IUser
+            /** Verified caller on a public route, for analytics only (see identifyAnalyticsUser). Never an auth identity. */
+            analyticsUserId?: string
             auth?: {
                 payload: {
                     chatflowDomain: string
