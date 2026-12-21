@@ -84,25 +84,23 @@ describe('identifyAnalyticsUser', () => {
 })
 
 describe('withVerifiedUser', () => {
-    it('sets the verified caller on an anonymous request', () => {
-        expect(withVerifiedUser({ source: 'browser-sidekick' }, 'user-alice', undefined)).toEqual({
+    it('sets the verified caller', () => {
+        expect(withVerifiedUser({ source: 'browser-sidekick' }, 'user-alice')).toEqual({
             source: 'browser-sidekick',
             verified_user_id: 'user-alice'
         })
-        expect(withVerifiedUser(undefined, 'user-alice', undefined)).toEqual({ verified_user_id: 'user-alice' })
+        expect(withVerifiedUser(undefined, 'user-alice')).toEqual({ verified_user_id: 'user-alice' })
     })
 
     it('drops a client-sent verified_user_id so nobody can claim another user', () => {
-        expect(withVerifiedUser({ source: 'x', verified_user_id: 'victim' }, undefined, undefined)).toEqual({ source: 'x' })
-        expect(withVerifiedUser({ verified_user_id: 'victim' }, 'user-alice', undefined)).toEqual({ verified_user_id: 'user-alice' })
+        expect(withVerifiedUser({ source: 'x', verified_user_id: 'victim' }, undefined)).toEqual({ source: 'x' })
+        expect(withVerifiedUser({ verified_user_id: 'victim' }, 'user-alice')).toEqual({ verified_user_id: 'user-alice' })
     })
 
-    it('does not add the key when the request is authenticated (req.user names the trace)', () => {
-        expect(withVerifiedUser({ verified_user_id: 'victim' }, 'user-alice', { id: 'u1' } as any)).toEqual({})
-    })
-
-    it('keeps metadata unchanged otherwise', () => {
-        expect(withVerifiedUser(undefined, undefined, undefined)).toBeUndefined()
-        expect(withVerifiedUser({ url: 'u' }, undefined, undefined)).toEqual({ url: 'u' })
+    it('passes strings, arrays and missing metadata through unchanged', () => {
+        expect(withVerifiedUser('{"source":"ext"}', 'user-alice')).toBe('{"source":"ext"}')
+        expect(withVerifiedUser(['a'], undefined)).toEqual(['a'])
+        expect(withVerifiedUser(undefined, undefined)).toBeUndefined()
+        expect(withVerifiedUser({ url: 'u' }, undefined)).toEqual({ url: 'u' })
     })
 })

@@ -343,9 +343,7 @@ export const executeFlow = async ({
         ...incomingInput
     }
     // Only the server may name a verified caller in trackingMetadata (it becomes the trace's user).
-    const trackingMetadata = withVerifiedUser(incomingInput.trackingMetadata, analyticsUserId, user)
-    if (trackingMetadata) incomingInput.trackingMetadata = trackingMetadata
-    else delete incomingInput.trackingMetadata
+    incomingInput.trackingMetadata = withVerifiedUser(incomingInput.trackingMetadata, analyticsUserId) as ICommonObject | undefined
 
     let question = incomingInput.question || '' // Ensure question is never undefined
     let overrideConfig = incomingInput.overrideConfig ?? {}

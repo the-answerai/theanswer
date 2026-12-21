@@ -10,7 +10,6 @@ import type { Request, Response, NextFunction } from 'express'
 import { auth } from 'express-oauth2-jwt-bearer'
 import type { DataSource } from 'typeorm'
 import { ICommonObject, VERIFIED_USER_TRACKING_KEY } from 'flowise-components'
-import type { IUser } from '../../Interface'
 import { User } from '../../database/entities/User'
 
 const jwtCheck = auth({
@@ -49,16 +48,13 @@ export const identifyAnalyticsUser = (getDataSource: () => DataSource) => (req: 
 }
 
 /**
- * The trackingMetadata to run a flow with: any client-sent verified user key is dropped, and the
- * verified caller is set only when the request is anonymous (an authenticated user names the trace).
+ * The trackingMetadata to run a flow with: a client-sent verified user key is dropped, and the
+ * verified caller is set when there is one. Anything other than a plain object passes through as is.
  */
-export const withVerifiedUser = (
-    trackingMetadata: ICommonObject | undefined,
-    analyticsUserId: string | undefined,
-    user: IUser | undefined
-): ICommonObject | undefined => {
-    if (!trackingMetadata && !analyticsUserId) return trackingMetadata
-    const { [VERIFIED_USER_TRACKING_KEY]: _clientValue, ...rest } = trackingMetadata ?? {}
-    if (analyticsUserId && !user) return { ...rest, [VERIFIED_USER_TRACKING_KEY]: analyticsUserId }
-    return trackingMetadata ? rest : undefined
+export const withVerifiedUser = (trackingMetadata: unknown, analyticsUserId: string | undefined): unknown => {
+    const isObject = trackingMetadata != null && typeof trackingMetadata === 'object' && !Array.isArray(trackingMetadata)
+    if (trackingMetadata != null && !isObject) return trackingMetadata
+    const { [VERIFIED_USER_TRACKING_KEY]: _clientValue, ...rest } = (trackingMetadata ?? {}) as ICommonObject
+    const out = analyticsUserId ? { ...rest, [VERIFIED_USER_TRACKING_KEY]: analyticsUserId } : rest
+    return trackingMetadata == null && !analyticsUserId ? undefined : out
 }
