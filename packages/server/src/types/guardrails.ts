@@ -286,6 +286,16 @@ export interface GuardrailsConfig {
     faithfulness: FaithfulnessConfig
 
     /**
+     * Time in ms to wait for each Fiddler API call before treating it as a timeout.
+     * The input stage runs before the agent and the output stage after it, so the
+     * worst case adds twice this to a response. Keep it well under half of the load
+     * balancer's idle timeout (60 s by default), or slow Fiddler responses make the
+     * whole prediction request fail in the browser.
+     * @default 8000
+     */
+    requestTimeoutMs?: number
+
+    /**
      * Circuit breaker configuration
      */
     circuitBreaker?: {
@@ -448,6 +458,7 @@ export const DEFAULT_GUARDRAILS_CONFIG: GuardrailsConfig = {
         threshold: 0.005, // Fiddler's recommendation (inverted scale: < 0.005 = unfaithful)
         action: 'warn' // Never blocks/replaces output, only logs metadata
     },
+    requestTimeoutMs: 8000,
     circuitBreaker: {
         failureThreshold: 5,
         resetTimeout: 30000,

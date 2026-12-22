@@ -107,6 +107,14 @@ const unsupportedEndpoints: Set<string> = new Set()
  */
 const apiKeyHash = (apiKey: string): string => createHash('sha256').update(apiKey).digest('hex').slice(0, 16)
 
+export const DEFAULT_REQUEST_TIMEOUT_MS = 8_000
+
+/** The configured per-call timeout, or the default when it is missing or not a positive number. */
+export const requestTimeoutMs = (config: Pick<GuardrailsConfig, 'requestTimeoutMs'>): number => {
+    const ms = config.requestTimeoutMs
+    return typeof ms === 'number' && Number.isFinite(ms) && ms > 0 ? ms : DEFAULT_REQUEST_TIMEOUT_MS
+}
+
 const unsupportedCacheKey = (keyHash: string, endpoint: string): string => `${keyHash}|${endpoint}`
 
 export class FiddlerGuardrailsService {
@@ -122,7 +130,9 @@ export class FiddlerGuardrailsService {
         // Initialize HTTP client with connection pooling
         this.client = axios.create({
             baseURL: credentials.apiUrl,
-            timeout: 30_000, // 10 second timeout
+            // Per call. Input and output stages each wait up to this long, so twice it
+            // must stay well under the load balancer's 60 s idle timeout.
+            timeout: requestTimeoutMs(config),
             headers: {
                 Authorization: `Bearer ${credentials.apiKey}`,
                 'Content-Type': 'application/json'

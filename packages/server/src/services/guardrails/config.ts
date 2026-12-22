@@ -61,6 +61,7 @@ export function getEnvironmentConfig(): Partial<GuardrailsConfig> {
             threshold: faithfulnessThreshold,
             action: (process.env.FIDDLER_FAITHFULNESS_ACTION as GuardrailAction) || 'warn'
         },
+        requestTimeoutMs: parseInt(process.env.FIDDLER_REQUEST_TIMEOUT_MS || '8000'),
         circuitBreaker: {
             failureThreshold: parseInt(process.env.FIDDLER_CIRCUIT_FAILURE_THRESHOLD || '5'),
             resetTimeout: parseInt(process.env.FIDDLER_CIRCUIT_RESET_TIMEOUT || '30000'),
@@ -310,6 +311,11 @@ export function validateConfig(config: Partial<GuardrailsConfig>): string[] {
         if (config.faithfulness.threshold < 0 || config.faithfulness.threshold > 1) {
             errors.push('Faithfulness threshold must be between 0 and 1')
         }
+    }
+
+    // Validate request timeout
+    if (config.requestTimeoutMs !== undefined && !(config.requestTimeoutMs > 0)) {
+        errors.push('Request timeout must be a positive number of milliseconds')
     }
 
     // Validate circuit breaker config
