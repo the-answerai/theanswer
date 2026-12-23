@@ -19,7 +19,7 @@ RUN apt-get update && apt-get install -y \
     unzip \
     wget \
     && rm -rf /var/lib/apt/lists/* \
-    && npm install -g pnpm turbo@1 \
+    && npm install -g pnpm@10.28.2 turbo@1 \
     && pnpm config set store-dir /root/.pnpm-store
 
 ################################################################################
