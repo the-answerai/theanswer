@@ -57,7 +57,7 @@ jest.mock('../../../src/utils/logger', () => ({
     }
 }))
 
-import { FiddlerGuardrailsService } from '../../../src/services/guardrails/FiddlerGuardrailsService'
+import { FiddlerGuardrailsService, requestTimeoutMs, DEFAULT_REQUEST_TIMEOUT_MS } from '../../../src/services/guardrails/FiddlerGuardrailsService'
 import { FiddlerUnsupportedError, FiddlerError } from '../../../src/services/guardrails/errors'
 import type { GuardrailsConfig } from '../../../src/types/guardrails'
 
@@ -222,5 +222,30 @@ describe('FiddlerGuardrailsService — capabilityMatrix', () => {
         expect(matrix.safety.reason).toBe('ok')
         expect(matrix.pii.reason).toBe('unsupported')
         expect(matrix.faithfulness.reason).toBe('ok')
+    })
+})
+
+describe('FiddlerGuardrailsService — per-call timeout', () => {
+    // Input and output checks each wait up to this long around the agent; two 30 s waits
+    // passed the load balancer's 60 s idle timeout and the browser lost the answer.
+    const axiosCreate = () => (jest.requireMock('axios') as { create: jest.Mock }).create
+
+    beforeEach(() => axiosCreate().mockClear())
+
+    it('defaults to 8 s when the config has no timeout', () => {
+        buildService()
+        expect(axiosCreate().mock.calls[0][0].timeout).toBe(8_000)
+    })
+
+    it('uses the configured timeout', () => {
+        new FiddlerGuardrailsService({ apiKey: 'k', apiUrl: 'https://x' }, { ...baseConfig, requestTimeoutMs: 5_000 })
+        expect(axiosCreate().mock.calls[0][0].timeout).toBe(5_000)
+    })
+
+    it('falls back to the default on a missing or invalid value', () => {
+        expect(requestTimeoutMs({})).toBe(DEFAULT_REQUEST_TIMEOUT_MS)
+        expect(requestTimeoutMs({ requestTimeoutMs: 0 })).toBe(DEFAULT_REQUEST_TIMEOUT_MS)
+        expect(requestTimeoutMs({ requestTimeoutMs: NaN })).toBe(DEFAULT_REQUEST_TIMEOUT_MS)
+        expect(requestTimeoutMs({ requestTimeoutMs: 12_000 })).toBe(12_000)
     })
 })
