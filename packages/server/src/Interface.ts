@@ -593,8 +593,6 @@ export interface IExecuteFlowParams extends IPredictionQueueAppServer {
     uploadedFilesContent?: string
     isUpsert?: boolean
     user?: IUser
-    /** Verified caller of a public route, used only to name the analytics trace (see identifyAnalyticsUser). */
-    analyticsUserId?: string
     isRecursive?: boolean
     /**
      * Guardrails metadata carried in from an upstream input-validation stage.

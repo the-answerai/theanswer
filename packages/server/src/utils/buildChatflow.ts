@@ -76,7 +76,6 @@ import { Chat } from '../database/entities/Chat'
 import chatflowsService from '../services/chatflows'
 import { User } from '../database/entities/User'
 import checkOwnership from './checkOwnership'
-import { withVerifiedUser } from '../middlewares/authentication/identifyAnalyticsUser'
 import { BillingService } from '../aai-utils/billing'
 import { executeAgentFlow } from './buildAgentflow'
 import { Workspace } from '../enterprise/database/entities/workspace.entity'
@@ -333,8 +332,7 @@ export const executeFlow = async ({
     orgId,
     workspaceId,
     subscriptionId,
-    productId,
-    analyticsUserId
+    productId
 }: IExecuteFlowParams) => {
     // Ensure incomingInput has all required properties with default values
     incomingInput = {
@@ -342,8 +340,6 @@ export const executeFlow = async ({
         streaming: false,
         ...incomingInput
     }
-    // Only the server may name a verified caller in trackingMetadata (it becomes the trace's user).
-    incomingInput.trackingMetadata = withVerifiedUser(incomingInput.trackingMetadata, analyticsUserId) as ICommonObject | undefined
 
     let question = incomingInput.question || '' // Ensure question is never undefined
     let overrideConfig = incomingInput.overrideConfig ?? {}
@@ -1316,7 +1312,6 @@ export const utilBuildChatflow = async (req: Request, isInternal: boolean = fals
             cachePool: appServer.cachePool,
             componentNodes: appServer.nodesPool.componentNodes,
             user: req.user,
-            analyticsUserId: req.analyticsUserId,
             isTool, // used to disable streaming if incoming request its from ChatflowTool
             usageCacheManager: appServer.usageCacheManager,
             orgId,

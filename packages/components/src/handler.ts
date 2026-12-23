@@ -587,16 +587,6 @@ class ExtendedLunaryHandler extends LunaryHandler {
     }
 }
 
-/** trackingMetadata key that only the server sets: the verified caller of a public route (see identifyAnalyticsUser). */
-export const VERIFIED_USER_TRACKING_KEY = 'verified_user_id'
-
-/**
- * The trace-level Langfuse userId: the authenticated user, else the verified caller of a public route.
- * Billing metadata (metadata.userId) keeps options.user only.
- */
-export const getTraceUserId = (options: ICommonObject): string | undefined =>
-    options?.user?.id ?? options?.trackingMetadata?.[VERIFIED_USER_TRACKING_KEY]
-
 export const additionalCallbacks = async (nodeData: INodeData, options: ICommonObject) => {
     try {
         const analytic = applyEnvAnalyticsOverrides(options.analytic)
@@ -723,7 +713,7 @@ export const additionalCallbacks = async (nodeData: INodeData, options: ICommonO
                     const handlerConfig: ICommonObject = {
                         ...langFuseOptions,
                         metadata: metadata,
-                        userId: getTraceUserId(options),
+                        userId: options?.user?.id,
                         sessionId: options.sessionId,
                         tags: [
                             `Name:${chatflow.name}`,
@@ -753,7 +743,7 @@ export const additionalCallbacks = async (nodeData: INodeData, options: ICommonO
                                         ...(options.messageId ? [`chatmessage_id:${options.messageId}`] : [])
                                     ],
                                     metadata,
-                                    userId: getTraceUserId(options),
+                                    userId: options?.user?.id,
                                     sessionId: options.sessionId,
                                     version: chatflow.updatedDate
                                 })
@@ -1249,7 +1239,7 @@ export class AnalyticHandler {
                         langfuseTraceClient = langfuse.trace({
                             name: this.options.chatflowName || name,
                             sessionId: this.options.chatId,
-                            userId: getTraceUserId(this.options),
+                            userId: this.options.user?.id,
                             metadata: {
                                 chatflowid: this.options.chatflowid || this.options.chatflowId,
                                 chatflowName: this.options.chatflowName,
@@ -1274,7 +1264,7 @@ export class AnalyticHandler {
                     langfuseTraceClient = langfuse.trace({
                         name: this.options.chatflowName || name,
                         sessionId: this.options.chatId,
-                        userId: getTraceUserId(this.options),
+                        userId: this.options.user?.id,
                         metadata: {
                             chatflowid: this.options.chatflowid || this.options.chatflowId,
                             chatflowName: this.options.chatflowName,
