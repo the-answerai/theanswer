@@ -23,7 +23,7 @@ import { Organization } from '../../database/entities/Organization'
 import { ChatFlow } from '../../database/entities/ChatFlow'
 import { Workspace } from '../../enterprise/database/entities/workspace.entity'
 
-export const VERIFIED_USER_TRACKING_KEY = 'verified_user_id'
+const VERIFIED_USER_TRACKING_KEY = 'verified_user_id'
 
 const jwtCheck = auth({
     authRequired: true,
