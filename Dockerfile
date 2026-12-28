@@ -24,7 +24,7 @@ RUN apk add --no-cache chromium
 RUN apk add --no-cache curl
 
 #install PNPM globaly
-RUN npm install -g pnpm turbo@1
+RUN npm install -g pnpm@10.28.2 turbo@1
 RUN pnpm config set store-dir /root/.pnpm-store
 
 ENV PUPPETEER_SKIP_DOWNLOAD=true
