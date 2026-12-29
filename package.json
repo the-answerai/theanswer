@@ -195,7 +195,7 @@
     },
     "engines": {
         "node": "^24",
-        "pnpm": "^10.26.0"
+        "pnpm": ">=9.15.9"
     },
     "resolutions": {
         "@anthropic-ai/sdk": "^0.73.0",
