@@ -12,7 +12,12 @@ const own = `http://flowise:4000/api/v1/prediction/${FLOW}`
 describe('calls between chatflows of one workspace', () => {
     const env = process.env
     beforeEach(() => {
-        process.env = { ...env, DOMAIN: 'http://flowise:4000', API_HOST: 'https://api.example.com', OWN_ADDRESSES: 'https://flowise.example.com, bad' }
+        process.env = {
+            ...env,
+            DOMAIN: 'http://flowise:4000',
+            API_HOST: 'https://api.example.com',
+            OWN_ADDRESSES: 'https://flowise.example.com, bad'
+        }
     })
     afterEach(() => {
         process.env = env
@@ -58,5 +63,12 @@ describe('calls between chatflows of one workspace', () => {
             expect(isOwnPredictionUrl(new URL(url))).toBe(false)
         }
         await expect(checkDenyList('http://169.254.169.254/latest/meta-data')).rejects.toThrow()
+    })
+
+    it('signs evaluation calls sent to APP_URL', async () => {
+        const url = `https://app.example.com/api/v1/prediction/${FLOW}`
+        expect(await getFlowCallHeaders(url, 'ws-1')).toEqual({})
+        process.env.APP_URL = 'https://app.example.com'
+        expect(await isValidFlowCall((await getFlowCallHeaders(url, 'ws-1'))[FLOW_CALL_HEADER], FLOW, 'ws-1')).toBe(true)
     })
 })

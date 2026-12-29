@@ -29,7 +29,7 @@ const createEvaluation = async (req: Request, res: Response, next: NextFunction)
         const body = req.body
         body.workspaceId = workspaceId
 
-        const baseURL = `${process.env.APP_URL}`
+        const baseURL = process.env.APP_URL || process.env.API_HOST || ''
         const apiResponse = await evaluationsService.createEvaluation(body, baseURL, orgId, workspaceId)
         return res.json(apiResponse)
     } catch (error) {
@@ -53,7 +53,7 @@ const runAgain = async (req: Request, res: Response, next: NextFunction) => {
                 `Error: evaluationsService.runAgain - workspace ${workspaceId} not found!`
             )
         }
-        const baseURL = `${process.env.APP_URL}`
+        const baseURL = process.env.APP_URL || process.env.API_HOST || ''
         const apiResponse = await evaluationsService.runAgain(req.params.id, baseURL, orgId, workspaceId)
         return res.json(apiResponse)
     } catch (error) {

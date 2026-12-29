@@ -2,6 +2,14 @@ import { TavilySearch } from '@langchain/tavily'
 import { ICommonObject, INode, INodeData, INodeParams } from '../../../src/Interface'
 import { getBaseClasses, getCredentialData, getCredentialParam } from '../../../src/utils'
 
+// The library answers with an object. Agents pass tool answers to the model as text.
+class TavilySearchText extends TavilySearch {
+    async _call(...args: Parameters<TavilySearch['_call']>): Promise<any> {
+        const answer: unknown = await super._call(...args)
+        return typeof answer === 'string' ? answer : JSON.stringify(answer)
+    }
+}
+
 class TavilyAPI_Tools implements INode {
     label: string
     name: string
@@ -173,7 +181,7 @@ class TavilyAPI_Tools implements INode {
         const excludeDomains = nodeData.inputs?.excludeDomains as string
 
         const config: any = {
-            apiKey: tavilyApiKey,
+            tavilyApiKey,
             topic,
             searchDepth,
             maxResults,
@@ -189,7 +197,7 @@ class TavilyAPI_Tools implements INode {
         if (includeDomains) config.includeDomains = includeDomains.split(',').map((d) => d.trim())
         if (excludeDomains) config.excludeDomains = excludeDomains.split(',').map((d) => d.trim())
 
-        return new TavilySearch(config)
+        return new TavilySearchText(config)
     }
 }
 

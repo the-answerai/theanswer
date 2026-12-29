@@ -134,7 +134,8 @@ const createEvaluation = async (body: ICommonObject, baseURL: string, orgId: str
             dataset: dataset,
             evaluationType: body.evaluationType,
             evaluationId: newEvaluation.id,
-            credentialId: body.credentialId
+            credentialId: body.credentialId,
+            workspaceId: workspaceId
         }
         if (body.datasetAsOneConversation) {
             data.sessionId = uuidv4()
