@@ -187,6 +187,7 @@
             "uuid": "^10.0.0",
             "request>uuid": "^3.4.0",
             "@tootallnate/once": ">=3.0.1",
+            "pnpm": "10.28.2",
             "@elastic/transport": ">=8.9.3",
             "@modelcontextprotocol/sdk": ">=1.25.2",
             "multer": "2.2.0"

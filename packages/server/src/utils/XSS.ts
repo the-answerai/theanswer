@@ -30,14 +30,42 @@ export function getAllowCredentials(): boolean {
     return process.env.CORS_ALLOW_CREDENTIALS === 'true'
 }
 
+/** Origins of our own web app: APP_URL, and AUTH0_BASE_URL, where the AnswerAI web app signs users in */
 export function getAllowedAuthCorsOrigins(): string[] {
-    const appUrl = process.env.APP_URL?.trim()
-    if (!appUrl) return []
-    try {
-        return [new URL(appUrl).origin.toLowerCase()]
-    } catch {
-        return []
-    }
+    return [process.env.APP_URL, process.env.AUTH0_BASE_URL].flatMap((address) => {
+        try {
+            return address?.trim() ? [new URL(address.trim()).origin.toLowerCase()] : []
+        } catch {
+            return []
+        }
+    })
+}
+
+// Endpoints that the embedded chat calls from other sites. It sends credentials: 'include' with each request, and the
+// browser drops the answer unless the server allows that. None of them uses the cookie to decide what to return.
+const EMBEDDED_CHAT_ENDPOINTS = [
+    '/api/v1/prediction/',
+    '/api/v1/public-chatbotConfig/',
+    '/api/v1/chatflows-streaming/',
+    '/api/v1/attachments/',
+    '/api/v1/feedback',
+    '/api/v1/leads',
+    '/api/v1/get-upload-file',
+    '/api/v1/openai-assistants-file/download',
+    '/api/v1/vector/upsert/',
+    '/api/v1/text-to-speech/'
+]
+
+/**
+ * Credentialed requests are allowed from our own web app and for the embedded chat. Any other site needs
+ * CORS_ALLOW_CREDENTIALS=true and an explicit CORS_ORIGINS list.
+ */
+function allowsCredentials(req: any): boolean {
+    const origin = req.headers?.origin?.toLowerCase()
+    if (origin && getAllowedAuthCorsOrigins().includes(origin)) return true
+    const path = (req.url ?? '').split('?')[0]
+    if (EMBEDDED_CHAT_ENDPOINTS.some((endpoint) => path.startsWith(endpoint))) return true
+    return getAllowedCorsOrigins() !== '*' && getAllowCredentials()
 }
 
 // Endpoints that issue or refresh session tokens — must not accept wildcard origins
@@ -83,11 +111,8 @@ export function validateCorsConfig(): void {
 export function getCorsOptions(): any {
     return (req: any, callback: (err: Error | null, options?: any) => void) => {
         const allowedOrigins = getAllowedCorsOrigins()
-        const requestedCredentials = getAllowCredentials()
-        const credentials = allowedOrigins === '*' ? false : requestedCredentials
-
         const corsOptions = {
-            credentials,
+            credentials: allowsCredentials(req),
             origin: async (origin: string | undefined, originCallback: (err: Error | null, allow?: boolean) => void) => {
                 const isPublicChatflowReq = isPublicChatflowRequest(req.url)
                 const isTTSReq = isTTSGenerateRequest(req.url)
@@ -107,7 +132,8 @@ export function getCorsOptions(): any {
                 }
 
                 // Global allow: '*' or exact match
-                const globallyAllowed = allowedOrigins === '*' || allowedList.includes(originLc)
+                const globallyAllowed =
+                    allowedOrigins === '*' || allowedList.includes(originLc) || getAllowedAuthCorsOrigins().includes(originLc)
 
                 if (isPublicChatflowReq || isTTSReq) {
                     // Per-chatflow allowlist OR globally allowed

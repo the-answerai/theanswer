@@ -56,6 +56,7 @@ overrides:
   axios: 1.15.0
   request>uuid: ^3.4.0
   '@tootallnate/once': '>=3.0.1'
+  pnpm: 10.28.2
   '@elastic/transport': '>=8.9.3'
   '@modelcontextprotocol/sdk': '>=1.25.2'
   multer: 2.2.0
@@ -20636,8 +20637,8 @@ packages:
     resolution: {integrity: sha512-Nc3IT5yHzflTfbjgqWcCPpo7DaKy4FnpB0l/zCAW0Tc7jxAiuqSxHasntB3D7887LSrA93kDJ9IXovxJYxyLCA==}
     engines: {node: '>=4'}
 
-  pnpm@10.16.0:
-    resolution: {integrity: sha512-gGbnsDQhe3AKmk27OgBQYdZBuhMKiZFSE6ELPKSRnBnAN77IBmr9xVm4ljX9uAaxbqZz8kaPuyiqv6E8U+P3aQ==}
+  pnpm@10.28.2:
+    resolution: {integrity: sha512-QYcvA3rSL3NI47Heu69+hnz9RI8nJtnPdMCPGVB8MdLI56EVJbmD/rwt9kC1Q43uYCPrsfhO1DzC1lTSvDJiZA==}
     engines: {node: '>=18.12'}
     hasBin: true
 
@@ -51272,7 +51273,7 @@ snapshots:
 
   pluralize@8.0.0: {}
 
-  pnpm@10.16.0: {}
+  pnpm@10.28.2: {}
 
   points-on-curve@0.2.0: {}
 
@@ -57698,7 +57699,7 @@ snapshots:
       '@modelcontextprotocol/sdk': 1.26.0(@cfworker/json-schema@4.1.1)(zod@3.25.76)
       dotenv: 16.6.1
       googleapis: 129.0.0(encoding@0.1.13)
-      pnpm: 10.16.0
+      pnpm: 10.28.2
       youtube-captions-scraper: 2.0.3
       zod: 3.25.76
     transitivePeerDependencies:

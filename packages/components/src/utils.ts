@@ -595,7 +595,7 @@ export const getEncryptionKeyPath = (): string => {
  * Returns the encryption key
  * @returns {Promise<string>}
  */
-const getEncryptionKey = async (): Promise<string> => {
+export const getEncryptionKey = async (): Promise<string> => {
     if (process.env.FLOWISE_SECRETKEY_OVERWRITE !== undefined && process.env.FLOWISE_SECRETKEY_OVERWRITE !== '') {
         return process.env.FLOWISE_SECRETKEY_OVERWRITE
     }

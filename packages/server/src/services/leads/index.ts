@@ -1,6 +1,8 @@
+import { isValidUUID } from 'flowise-components'
 import { v4 as uuidv4 } from 'uuid'
 import { StatusCodes } from 'http-status-codes'
 import { getRunningExpressApp } from '../../utils/getRunningExpressApp'
+import { ChatFlow } from '../../database/entities/ChatFlow'
 import { Lead } from '../../database/entities/Lead'
 import { ILead } from '../../Interface'
 import { InternalFlowiseError } from '../../errors/internalFlowiseError'
@@ -21,6 +23,11 @@ const getAllLeads = async (chatflowid: string) => {
 }
 
 const createLead = async (body: Partial<ILead>) => {
+    const chatflow =
+        isValidUUID(body.chatflowid ?? '') &&
+        (await getRunningExpressApp().AppDataSource.getRepository(ChatFlow).findOneBy({ id: body.chatflowid }))
+    if (!chatflow) throw new InternalFlowiseError(StatusCodes.NOT_FOUND, `Chatflow ${body.chatflowid} not found`)
+
     try {
         const chatId = body.chatId ?? uuidv4()
 

@@ -1,10 +1,12 @@
 const mockGetApiKey = jest.fn()
 const mockGetApiKeyById = jest.fn()
+const mockIsValidFlowCall = jest.fn()
 
 jest.mock('../services/apikey', () => ({
     __esModule: true,
     default: { getApiKey: mockGetApiKey, getApiKeyById: mockGetApiKeyById }
 }))
+jest.mock('flowise-components', () => ({ FLOW_CALL_HEADER: 'x-flow-call', isValidFlowCall: mockIsValidFlowCall }))
 jest.mock('./apiKey', () => ({ compareKeys: (stored: string, supplied: string) => stored === supplied }))
 jest.mock('../database/entities/ChatFlow', () => ({ ChatFlow: class ChatFlow {} }))
 jest.mock('../database/entities/ApiKey', () => ({ ApiKey: class ApiKey {} }))
@@ -53,6 +55,14 @@ describe('canRunExternalPrediction', () => {
         const bound = flow({ isPublic: true, apikeyid: 'key-1' })
         expect(await canRunExternalPrediction(request(), bound)).toBe(false)
         expect(await canRunExternalPrediction(request('secret'), bound)).toBe(true)
+    })
+
+    it('allows a private chatflow called by another chatflow of its workspace', async () => {
+        mockIsValidFlowCall.mockResolvedValue(true)
+        const req = { headers: { 'x-flow-call': 'signed' } } as any
+        expect(await canRunExternalPrediction(req, flow({}))).toBe(true)
+        expect(mockIsValidFlowCall).toHaveBeenCalledWith('signed', 'flow', 'ws-1')
+        expect(await canRunExternalPrediction(req, flow({ apikeyid: 'key-1' }))).toBe(false)
     })
 
     it('can be opened again by the operator', async () => {

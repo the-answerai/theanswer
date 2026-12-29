@@ -114,6 +114,23 @@ export function isDeniedIP(ip: string, denyList: string[]): void {
 }
 
 /**
+ * A chatflow may call another one through this deployment's own prediction API, whose address can be private
+ * (http://flowise:4000). Only that path on the operator's configured addresses is exempt from the deny list.
+ * OWN_ADDRESSES is a comma-separated list for any address beyond the four standard variables.
+ */
+export function isOwnPredictionUrl(url: URL): boolean {
+    if (!/^\/api\/v1\/prediction\/[0-9a-f-]{36}$/i.test(url.pathname)) return false
+    const { API_HOST, FLOWISE_DOMAIN, CHATFLOW_DOMAIN, DOMAIN, OWN_ADDRESSES = '' } = process.env
+    return [API_HOST, FLOWISE_DOMAIN, CHATFLOW_DOMAIN, DOMAIN, ...OWN_ADDRESSES.split(',')].some((address) => {
+        try {
+            return !!address?.trim() && new URL(address.trim()).origin === url.origin
+        } catch {
+            return false
+        }
+    })
+}
+
+/**
  * Checks if a URL is allowed based on HTTP_DENY_LIST environment variable.
  * @param url - URL to check
  * @throws Error if URL hostname resolves to a denied IP
@@ -293,9 +310,8 @@ type ResolvedTarget = {
 }
 
 async function resolveAndValidate(url: string): Promise<ResolvedTarget> {
-    const denyList = getHttpDenyList()
-
     const u = new URL(url)
+    const denyList = isOwnPredictionUrl(u) ? [] : getHttpDenyList()
     let hostname = u.hostname
     // Strip IPv6 brackets if present
     if (hostname.startsWith('[') && hostname.endsWith(']')) {

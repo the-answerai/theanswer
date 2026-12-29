@@ -373,7 +373,9 @@ export class App {
                     // Step 3: Check if the req path is in the whitelist
                     // Text to speech is open only for a public chatflow. Naming a credential directly needs a login
                     const isDirectTextToSpeech = req.path.startsWith('/api/v1/text-to-speech/generate') && !req.body?.chatflowId
-                    const isWhitelisted = !isDirectTextToSpeech && whitelistURLs.some((url) => req.path.startsWith(url))
+                    // Anyone may submit a lead, but reading them needs a login (the controller checks the workspace)
+                    const isLeadsRead = req.path.startsWith('/api/v1/leads') && req.method !== 'POST'
+                    const isWhitelisted = !isDirectTextToSpeech && !isLeadsRead && whitelistURLs.some((url) => req.path.startsWith(url))
                     if (isWhitelisted) {
                         next()
                     } else if (req.headers['x-request-from'] === 'aai' || looksLikeJWT()) {
@@ -435,13 +437,14 @@ export class App {
             }
         }
 
+        // AAI Auth Me route - provides enriched user data for session management
+        // Must stay above the Flowise router, whose /auth/:type route would answer /auth/me
+        this.app.use('/api/v1/auth', createAuthMeRouter(this.AppDataSource))
+
         this.app.use('/api/v1', flowiseApiV1Router)
 
         // Auth0 SSO routes - mounted separately since they need AppDataSource
         this.app.use('/api/v1/auth0', createAuth0Router(this.AppDataSource))
-
-        // AAI Auth Me route - provides enriched user data for session management
-        this.app.use('/api/v1/auth', createAuthMeRouter(this.AppDataSource))
 
         // ----------------------------------------
         // Configure number of proxies in Host Environment

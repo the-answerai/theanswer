@@ -50,8 +50,11 @@ COPY --from=pruner /app/out/json/ .
 # Copy scripts directory before pnpm install since postinstall script needs it
 COPY scripts/ ./scripts/
 
+# turbo 1 drops entries when it prunes this lockfile, so install from the full one
+COPY pnpm-lock.yaml ./
+
 # First install the dependencies (as they change less often)
-RUN --mount=type=cache,id=pnpm,target=/root/.pnpm-store pnpm install 
+RUN --mount=type=cache,id=pnpm,target=/root/.pnpm-store pnpm install --frozen-lockfile
 
 # Copy the rest of the source files into the image.
 COPY --from=pruner /app/out/full/ .

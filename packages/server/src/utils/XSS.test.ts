@@ -64,6 +64,46 @@ describe('getCorsOptions', () => {
         })
     })
 
+    describe('our own web app and the embedded chat, with CORS_ORIGINS=*', () => {
+        const savedBaseUrl = process.env.AUTH0_BASE_URL
+        beforeEach(() => {
+            process.env.CORS_ORIGINS = '*'
+            process.env.AUTH0_BASE_URL = 'https://app.example.com/'
+        })
+        afterEach(() => {
+            if (savedBaseUrl !== undefined) process.env.AUTH0_BASE_URL = savedBaseUrl
+            else delete process.env.AUTH0_BASE_URL
+        })
+
+        const credentialsFor = (url: string, origin: string): boolean => {
+            let captured: any
+            getCorsOptions()({ url, headers: { origin } }, (_err: any, options: any) => {
+                captured = options
+            })
+            return captured.credentials
+        }
+
+        it('allows credentials from the web app on every endpoint', () => {
+            expect(credentialsFor('/api/v1/chatflows?page=1', 'https://app.example.com')).toBe(true)
+        })
+
+        it('allows credentials for the embedded chat on any site', () => {
+            expect(credentialsFor('/api/v1/prediction/some-id', 'https://customer.example')).toBe(true)
+            expect(credentialsFor('/api/v1/public-chatbotConfig/some-id', 'https://customer.example')).toBe(true)
+        })
+
+        it('refuses credentials to any other site on the rest of the API', () => {
+            for (const url of [
+                '/api/v1/chatflows',
+                '/api/v1/credentials/x',
+                '/api/v1/auth/me',
+                '/api/v1/chatflows?x=/api/v1/prediction/'
+            ]) {
+                expect(credentialsFor(url, 'https://customer.example')).toBe(false)
+            }
+        })
+    })
+
     describe('validateCorsConfig', () => {
         beforeEach(() => jest.clearAllMocks())
 

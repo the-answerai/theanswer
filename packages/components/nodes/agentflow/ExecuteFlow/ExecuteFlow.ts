@@ -17,6 +17,7 @@ import {
     applyLangfuseTraceHeaders
 } from '../../../src/utils'
 import { isValidURL } from '../../../src/validator'
+import { getFlowCallHeaders } from '../../../src/flowCall'
 import { DataSource } from 'typeorm'
 import { BaseMessageLike } from '@langchain/core/messages'
 import { updateFlowState } from '../utils'
@@ -194,16 +195,18 @@ class ExecuteFlow_Agentflow implements INode {
 
             if (selectedFlowId === options.chatflowid) throw new Error('Cannot call the same agentflow!')
 
+            const finalUrl = `${baseURL}/api/v1/prediction/${selectedFlowId}`
+
             let headers: Record<string, string> = {
                 'Content-Type': 'application/json',
-                'flowise-tool': 'true'
+                'flowise-tool': 'true',
+                ...(await getFlowCallHeaders(finalUrl, options.workspaceId as string))
             }
             if (chatflowApiKey) headers = { ...headers, Authorization: `Bearer ${chatflowApiKey}` }
 
             // Pass parent Langfuse trace context if available
             applyLangfuseTraceHeaders(options, headers)
 
-            const finalUrl = `${baseURL}/api/v1/prediction/${selectedFlowId}`
             const requestConfig: AxiosRequestConfig = {
                 method: 'POST',
                 url: finalUrl,

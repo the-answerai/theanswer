@@ -8,6 +8,7 @@ import {
     applyLangfuseTraceHeaders
 } from '../../../src/utils'
 import { isValidUUID, isValidURL } from '../../../src/validator'
+import { getFlowCallHeaders } from '../../../src/flowCall'
 import {
     ICommonObject,
     IDatabaseEntity,
@@ -237,11 +238,14 @@ class ExecuteFlow_SeqAgents implements INode {
                 }
             }
 
+            const apiURL = `${baseURL}/api/v1/prediction/${selectedFlowId}`
+
             const callOptions = {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
-                    ...headers
+                    ...headers,
+                    ...(await getFlowCallHeaders(apiURL, options.workspaceId as string))
                 },
                 body: JSON.stringify(body)
             }
@@ -250,7 +254,7 @@ class ExecuteFlow_SeqAgents implements INode {
             const additionalSandbox: ICommonObject = {
                 $callOptions: callOptions,
                 $callBody: body,
-                $apiURL: `${baseURL}/api/v1/prediction/${selectedFlowId}`
+                $apiURL: apiURL
             }
 
             const sandbox = createCodeExecutionSandbox(flowInput, variables, flow, additionalSandbox)
