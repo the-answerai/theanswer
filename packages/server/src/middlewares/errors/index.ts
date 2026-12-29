@@ -16,7 +16,8 @@ async function errorHandlerMiddleware(err: InternalFlowiseError, req: Request, r
         stack: process.env.NODE_ENV === 'development' ? err.stack : {}
     }
 
-    if (!req.body || !req.body.streaming || req.body.streaming === 'false') {
+    // Once a stream has started the error is sent as an event. Before that the caller still needs a response
+    if (!res.headersSent) {
         res.setHeader('Content-Type', 'application/json')
         res.status(displayedError.statusCode).json(displayedError)
     }

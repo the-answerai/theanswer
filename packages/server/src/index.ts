@@ -371,7 +371,9 @@ export class App {
                 // Step 2: Check if the req path is casesensitive
                 if (URL_CASE_SENSITIVE_REGEX.test(req.path)) {
                     // Step 3: Check if the req path is in the whitelist
-                    const isWhitelisted = whitelistURLs.some((url) => req.path.startsWith(url))
+                    // Text to speech is open only for a public chatflow. Naming a credential directly needs a login
+                    const isDirectTextToSpeech = req.path.startsWith('/api/v1/text-to-speech/generate') && !req.body?.chatflowId
+                    const isWhitelisted = !isDirectTextToSpeech && whitelistURLs.some((url) => req.path.startsWith(url))
                     if (isWhitelisted) {
                         next()
                     } else if (req.headers['x-request-from'] === 'aai' || looksLikeJWT()) {

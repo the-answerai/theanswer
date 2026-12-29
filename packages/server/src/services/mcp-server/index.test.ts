@@ -8,19 +8,6 @@
 import { StatusCodes } from 'http-status-codes'
 import { InternalFlowiseError } from '../../errors/internalFlowiseError'
 
-// Mock typeorm decorators before any entity import (virtual: true for pnpm resolution)
-jest.mock(
-    'typeorm',
-    () => ({
-        Entity: () => (_target: any) => _target,
-        Column: () => () => {},
-        CreateDateColumn: () => () => {},
-        UpdateDateColumn: () => () => {},
-        PrimaryGeneratedColumn: () => () => {}
-    }),
-    { virtual: true }
-)
-
 // --- Mock setup ---
 const mockFindOne = jest.fn()
 const mockSave = jest.fn()

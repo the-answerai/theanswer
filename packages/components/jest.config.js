@@ -3,7 +3,9 @@ module.exports = {
     testEnvironment: 'node',
     roots: ['<rootDir>/nodes', '<rootDir>/src'],
     transform: {
-        '^.+\\.tsx?$': 'ts-jest'
+        // Transpile only: `tsc` in the build does the type check. Type-checking here too loads the whole
+        // LangChain 1.x type graph and runs the workers out of heap.
+        '^.+\\.tsx?$': ['ts-jest', { isolatedModules: true }]
     },
     testRegex: '(/__tests__/.*|(\\.|/)(test|spec))\\.tsx?$',
     moduleFileExtensions: ['ts', 'tsx', 'js', 'jsx', 'json', 'node'],

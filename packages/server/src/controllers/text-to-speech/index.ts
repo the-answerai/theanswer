@@ -1,6 +1,7 @@
 import { NextFunction, Request, Response } from 'express'
 import { convertTextToSpeechStream } from 'flowise-components'
 import { StatusCodes } from 'http-status-codes'
+import { Credential } from '../../database/entities/Credential'
 import { InternalFlowiseError } from '../../errors/internalFlowiseError'
 import chatflowsService from '../../services/chatflows'
 import textToSpeechService from '../../services/text-to-speech'
@@ -71,7 +72,18 @@ const generateTextToSpeech = async (req: Request, res: Response) => {
             voice = providerConfig.voice
             model = providerConfig.model
         } else {
-            // Use TTS config from request body
+            // Use TTS config from request body. The credential must belong to the caller's workspace
+            const workspaceId = req.user?.activeWorkspaceId
+            const isOwnCredential =
+                !!workspaceId &&
+                !!bodyCredentialId &&
+                (await getRunningExpressApp().AppDataSource.getRepository(Credential).countBy({ id: bodyCredentialId, workspaceId })) > 0
+            if (!isOwnCredential) {
+                throw new InternalFlowiseError(
+                    StatusCodes.UNAUTHORIZED,
+                    `Error: textToSpeechController.generateTextToSpeech - credential not available in this workspace!`
+                )
+            }
             provider = bodyProvider
             credentialId = bodyCredentialId
             voice = bodyVoice

@@ -26,13 +26,7 @@ const SOURCE_DOCUMENTS_PREFIX = '\n\n----FLOWISE_SOURCE_DOCUMENTS----\n\n'
 const ARTIFACTS_PREFIX = '\n\n----FLOWISE_ARTIFACTS----\n\n'
 const TOOL_ARGS_PREFIX = '\n\n----FLOWISE_TOOL_ARGS----\n\n'
 
-const buildAndInitTool = async (
-    user: IUser,
-    chatflowid: string,
-    reqWorkspaceId?: string,
-    _chatId?: string,
-    _apiMessageId?: string
-) => {
+const buildAndInitTool = async (user: IUser, chatflowid: string, reqWorkspaceId?: string, _chatId?: string, _apiMessageId?: string) => {
     const appServer = getRunningExpressApp()
     const chatflow = await chatflowsService.getChatflowByIdForWorkspace(chatflowid, reqWorkspaceId)
 

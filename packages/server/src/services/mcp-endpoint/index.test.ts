@@ -10,19 +10,6 @@
  * that are NOT exercised there.
  */
 
-// --- Mock: typeorm decorators (virtual: true for pnpm resolution) ---
-jest.mock(
-    'typeorm',
-    () => ({
-        Entity: () => (_target: any) => _target,
-        Column: () => () => {},
-        CreateDateColumn: () => () => {},
-        UpdateDateColumn: () => () => {},
-        PrimaryGeneratedColumn: () => () => {}
-    }),
-    { virtual: true }
-)
-
 // --- Mock: uuid (ESM module — must be mocked before import) ---
 jest.mock('uuid', () => ({
     v4: () => 'mock-uuid-v4'

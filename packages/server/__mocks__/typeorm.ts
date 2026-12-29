@@ -22,6 +22,7 @@ module.exports = {
     PrimaryColumn: decorator,
     CreateDateColumn: decorator,
     UpdateDateColumn: decorator,
+    DeleteDateColumn: decorator,
     Index: decorator,
     ManyToOne: decorator,
     OneToMany: decorator,

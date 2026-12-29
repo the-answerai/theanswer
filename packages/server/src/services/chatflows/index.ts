@@ -645,7 +645,11 @@ const updateChatflow = async (
             }
         } else {
             // If the start node is not scheduleInput, then we need to delete the existing schedule if it exists
-            const existingRecord = await scheduleService.deleteScheduleForTarget(dbResponse.id, ScheduleTriggerType.AGENTFLOW, ownerWorkspaceId)
+            const existingRecord = await scheduleService.deleteScheduleForTarget(
+                dbResponse.id,
+                ScheduleTriggerType.AGENTFLOW,
+                ownerWorkspaceId
+            )
             if (existingRecord) {
                 await ScheduleBeat.getInstance().onScheduleChanged(existingRecord.id, 'delete')
             }
@@ -688,7 +692,8 @@ const getSinglePublicChatbotConfig = async (chatflowId: string): Promise<any> =>
                 return {
                     ...parsedConfig,
                     uploads: uploadsConfig,
-                    flowData: sanitizeFlowDataForPublicEndpoint(dbResponse.flowData),
+                    // The design of a private chatflow (prompts, nodes) is not public
+                    ...(dbResponse.isPublic ? { flowData: sanitizeFlowDataForPublicEndpoint(dbResponse.flowData) } : {}),
                     isTTSEnabled
                 }
             } catch (e) {

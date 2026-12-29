@@ -62,7 +62,7 @@ import {
     getAPIOverrideConfig
 } from '../utils'
 import { validateFileMimeTypeAndExtensionMatch } from './fileValidation'
-import { validateFlowAPIKey } from './validateKey'
+import { canRunExternalPrediction, validateFlowAPIKey } from './validateKey'
 import logger from './logger'
 import { utilAddChatMessage } from './addChatMesage'
 import { checkPredictions, checkStorage, updatePredictionsUsage, updateStorageUsage } from './quotaUsage'
@@ -1228,6 +1228,12 @@ export const utilBuildChatflow = async (req: Request, isInternal: boolean = fals
     if (!chatflow) {
         throw new InternalFlowiseError(StatusCodes.NOT_FOUND, `Chatflow ${chatflowid} not found`)
     }
+
+    // Check access before anything is saved or run
+    if (!isInternal && !(await canRunExternalPrediction(req, chatflow))) {
+        throw new InternalFlowiseError(StatusCodes.UNAUTHORIZED, `Unauthorized`)
+    }
+
     const isAgentFlow = chatflow.type === 'MULTIAGENT'
 
     const httpProtocol = req.get('x-forwarded-proto') || req.protocol
@@ -1283,14 +1289,6 @@ export const utilBuildChatflow = async (req: Request, isInternal: boolean = fals
     let organizationId = ''
 
     try {
-        // Validate API Key if its external API request
-        if (!isInternal) {
-            const isKeyValidated = await validateFlowAPIKey(req, chatflow)
-            if (!isKeyValidated) {
-                throw new InternalFlowiseError(StatusCodes.UNAUTHORIZED, `Unauthorized`)
-            }
-        }
-
         // This can be public API, so we can only get orgId from the chatflow
         const chatflowWorkspaceId = chatflow.workspaceId
         const workspace = await appServer.AppDataSource.getRepository(Workspace).findOneBy({

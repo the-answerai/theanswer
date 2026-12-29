@@ -3,6 +3,7 @@ import { ICommonObject, INode, INodeData, INodeParams, INodeOptionsValue, IDatab
 import { getBaseClasses, getCredentialData } from '../../../src/utils'
 import { Tool } from '@langchain/core/tools'
 import { z } from 'zod'
+import { SecureZodSchemaParser } from '../../../src/secureZodParser'
 
 export class MakeComWebhookTool extends Tool {
     name: string
@@ -238,8 +239,7 @@ class MakeComWebhook_Tools implements INode {
         const webhookUrls = [selectedHook]
 
         // Convert schema string to Zod object
-        const zodSchemaFunction = new Function('z', `return ${schemaStr}`)
-        const schema = zodSchemaFunction(z)
+        const schema = SecureZodSchemaParser.parseZodSchema(schemaStr) as z.ZodObject<any>
 
         return new MakeComWebhookTool(toolName, toolDescription, apiUrl, apiKey, webhookUrls, schema)
     }

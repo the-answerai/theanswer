@@ -666,7 +666,7 @@ export const buildFlow = async ({
 
                 logger.debug(`[server]: [${orgId}]: Initializing ${reactFlowNode.data.label} (${reactFlowNode.data.id})`)
                 const finalQuestion = uploadedFilesContent ? `${uploadedFilesContent}\n\n${question}` : question
-                
+
                 let outputResult = await newNodeInstance.init(reactFlowNodeData, finalQuestion, {
                     orgId,
                     workspaceId,
@@ -1232,6 +1232,9 @@ export const replaceInputsWithConfig = (
                      *   "chatPromptTemplate_0": "You are an assistant" <---- continue for loop if current node is chatPromptTemplate_1
                      * }
                      */
+                    continue
+                } else if (!isParameterEnabled(flowNodeData.label, config)) {
+                    // An object that names no node is a direct value, so it needs the same permission as a string
                     continue
                 }
             } else {

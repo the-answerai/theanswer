@@ -19,9 +19,9 @@
         "lint": "eslint . --ext ts,tsx --report-unused-disable-directives --max-warnings 0",
         "clean": "rimraf dist",
         "nuke": "pnpm clean && rimraf node_modules .turbo",
-        "test": "jest",
-        "test:watch": "jest --watch",
-        "test:coverage": "jest --coverage"
+        "test": "cross-env NODE_OPTIONS=--experimental-vm-modules jest",
+        "test:watch": "cross-env NODE_OPTIONS=--experimental-vm-modules jest --watch",
+        "test:coverage": "cross-env NODE_OPTIONS=--experimental-vm-modules jest --coverage"
     },
     "keywords": [],
     "homepage": "https://flowiseai.com",

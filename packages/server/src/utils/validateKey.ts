@@ -66,3 +66,20 @@ export const validateAPIKey = async (req: Request): Promise<{ isValid: boolean; 
         return { isValid: false }
     }
 }
+
+/**
+ * Decide if an external prediction may run.
+ * A chatflow with a bound API key needs that key. A public chatflow with no bound key is open.
+ * A private chatflow with no bound key needs any valid API key of its own workspace. Without this check it
+ * would answer anyone who knows its id. ALLOW_PRIVATE_PREDICTIONS_WITHOUT_KEY=true restores the open behavior.
+ * @param {Request} req
+ * @param {ChatFlow} chatflow
+ */
+export const canRunExternalPrediction = async (req: Request, chatflow: ChatFlow): Promise<boolean> => {
+    if (chatflow.apikeyid) return validateFlowAPIKey(req, chatflow)
+    if (chatflow.isPublic) return true
+    if (process.env.ALLOW_PRIVATE_PREDICTIONS_WITHOUT_KEY === 'true') return true
+
+    const { isValid, apiKey } = await validateAPIKey(req)
+    return isValid && !!apiKey?.workspaceId && apiKey.workspaceId === chatflow.workspaceId
+}

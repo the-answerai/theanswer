@@ -143,6 +143,9 @@
         ],
         "overrides": {
             "@opentelemetry/sdk-trace-base": "1.27.0",
+            "langchain>@langchain/langgraph": "1.2.0",
+            "@langchain/langgraph-checkpoint": "1.0.0",
+            "@langchain/langgraph-sdk": "1.6.5",
             "body-parser": "2.0.2",
             "braces": "3.0.3",
             "cookie": ">=0.7.0",
