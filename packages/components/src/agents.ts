@@ -474,7 +474,8 @@ export class AgentExecutor extends BaseChain<ChainValues, AgentExecutorOutput> {
                             observation = `${action.tool} is not a valid tool, try another one.`
                         }
                     } catch (e) {
-                        if (e instanceof ToolInputParsingException) {
+                        // Without a handler, fall through and return the error to the model so it can correct the input
+                        if (e instanceof ToolInputParsingException && this.handleParsingErrors) {
                             if (this.handleParsingErrors === true) {
                                 observation = 'Invalid or incomplete tool input. Please try again.'
                             } else if (typeof this.handleParsingErrors === 'string') {
@@ -648,7 +649,7 @@ export class AgentExecutor extends BaseChain<ChainValues, AgentExecutorOutput> {
                         } else if (typeof this.handleParsingErrors === 'function') {
                             observation = this.handleParsingErrors(e)
                         } else {
-                            throw e
+                            observation = getErrorMessage(e)
                         }
                         observation = await new ExceptionTool().call(observation, runManager?.getChild())
                     }
