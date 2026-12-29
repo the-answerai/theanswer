@@ -58,8 +58,7 @@ const DocStoreInputHandler = ({ inputParam, data, disabled = false, onNodeDataCh
 
     const handleDataChange = ({ inputParam, newValue }) => {
         data.inputs[inputParam.name] = newValue
-        const allowedShowHideInputTypes = ['boolean', 'asyncOptions', 'asyncMultiOptions', 'options', 'multiOptions']
-        if (allowedShowHideInputTypes.includes(inputParam.type) && nodeDataChangeHandler) {
+        if (nodeDataChangeHandler) {
             nodeDataChangeHandler({ nodeId: data.id, inputParam, newValue })
         }
     }
@@ -163,12 +162,10 @@ const DocStoreInputHandler = ({ inputParam, data, disabled = false, onNodeDataCh
                                 onSelect={(newValue) => {
                                     setSelectedCredential(newValue)
                                     setSelectedCredentialData(null) // Reset credential data when credential changes
-                                    // Use centralized state handler for consistent ReactFlow state management
+                                    data.credential = newValue
+                                    data.inputs[FLOWISE_CREDENTIAL_ID] = newValue // in case data.credential is not updated
                                     if (nodeDataChangeHandler) {
                                         nodeDataChangeHandler({ nodeId: data.id, inputParam, newValue })
-                                    } else {
-                                        data.credential = newValue
-                                        data.inputs[FLOWISE_CREDENTIAL_ID] = newValue
                                     }
                                 }}
                             />
@@ -206,7 +203,7 @@ const DocStoreInputHandler = ({ inputParam, data, disabled = false, onNodeDataCh
                             <File
                                 disabled={disabled}
                                 fileType={inputParam.fileType || '*'}
-                                onChange={(newValue) => (data.inputs[inputParam.name] = newValue)}
+                                onChange={(newValue) => handleDataChange({ inputParam, newValue })}
                                 value={data.inputs[inputParam.name] ?? inputParam.default ?? 'Choose a file to upload'}
                             />
                         )}
@@ -223,7 +220,7 @@ const DocStoreInputHandler = ({ inputParam, data, disabled = false, onNodeDataCh
                                 columns={inputParam.datagrid}
                                 hideFooter={true}
                                 rows={data.inputs[inputParam.name] ?? JSON.stringify(inputParam.default) ?? []}
-                                onChange={(newValue) => (data.inputs[inputParam.name] = newValue)}
+                                onChange={(newValue) => handleDataChange({ inputParam, newValue })}
                             />
                         )}
                         {inputParam.type === 'code' && (
@@ -250,6 +247,7 @@ const DocStoreInputHandler = ({ inputParam, data, disabled = false, onNodeDataCh
                                     disabled={disabled}
                                     inputParam={inputParam}
                                     onChange={(newValue) => (data.inputs[inputParam.name] = newValue)}
+                                    onBlur={(newValue) => handleDataChange({ inputParam, newValue })}
                                     value={data.inputs[inputParam.name] ?? inputParam.default ?? ''}
                                     nodeId={data.id}
                                 />

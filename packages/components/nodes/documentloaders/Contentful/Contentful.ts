@@ -1,8 +1,8 @@
 import { ICommonObject, INode, INodeData, INodeParams, INodeOutputsValue } from '../../../src/Interface'
-import { TextSplitter } from 'langchain/text_splitter'
-import { BaseDocumentLoader } from 'langchain/document_loaders/base'
+import { TextSplitter } from '@langchain/textsplitters'
+import { BaseDocumentLoader } from '@langchain/classic/document_loaders/base'
 import { Block, Inline, Node, helpers } from '@contentful/rich-text-types'
-import { Document } from 'langchain/document'
+import { Document } from '@langchain/core/documents'
 import * as contentful from 'contentful'
 import { getCredentialData, getCredentialParam, handleEscapeCharacters } from '../../../src/utils'
 
@@ -280,7 +280,7 @@ class Contentful_DocumentLoaders implements INode {
         let docs = []
 
         if (textSplitter) {
-            docs = await loader.loadAndSplit(textSplitter)
+            docs = await textSplitter.splitDocuments(await loader.load())
         } else {
             docs = await loader.load()
         }

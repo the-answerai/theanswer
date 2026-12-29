@@ -1,6 +1,7 @@
 import { NextFunction, Request, Response } from 'express'
 import { convertTextToSpeechStream } from 'flowise-components'
 import { StatusCodes } from 'http-status-codes'
+import { Credential } from '../../database/entities/Credential'
 import { InternalFlowiseError } from '../../errors/internalFlowiseError'
 import chatflowsService from '../../services/chatflows'
 import textToSpeechService from '../../services/text-to-speech'
@@ -30,15 +31,30 @@ const generateTextToSpeech = async (req: Request, res: Response) => {
         let provider: string, credentialId: string, voice: string, model: string
 
         if (chatflowId) {
-            const workspaceId = req.user?.activeWorkspaceId
+            let workspaceId = req.user?.activeWorkspaceId
+            let chatflow: Awaited<ReturnType<typeof chatflowsService.getChatflowById>>
+
+            if (workspaceId) {
+                chatflow = await chatflowsService.getChatflowById(chatflowId, workspaceId)
+            } else {
+                // Fallback: get workspaceId from chatflow when req.user.activeWorkspaceId is not set (from whitelist API)
+                chatflow = await chatflowsService.getChatflowById(chatflowId)
+                if (!chatflow.isPublic) {
+                    throw new InternalFlowiseError(
+                        StatusCodes.UNAUTHORIZED,
+                        `Error: textToSpeechController.generateTextToSpeech - unauthorized access to non-public chatflow!`
+                    )
+                }
+                workspaceId = chatflow.workspaceId
+            }
+
             if (!workspaceId) {
                 throw new InternalFlowiseError(
                     StatusCodes.NOT_FOUND,
-                    `Error: textToSpeechController.generateTextToSpeech - workspace ${workspaceId} not found!`
+                    `Error: textToSpeechController.generateTextToSpeech - workspace not found!`
                 )
             }
             // Get TTS config from chatflow
-            const chatflow = await chatflowsService.getChatflowById(chatflowId, workspaceId)
             const ttsConfig = JSON.parse(chatflow.textToSpeech)
 
             // Find the provider with status: true
@@ -56,7 +72,18 @@ const generateTextToSpeech = async (req: Request, res: Response) => {
             voice = providerConfig.voice
             model = providerConfig.model
         } else {
-            // Use TTS config from request body
+            // Use TTS config from request body. The credential must belong to the caller's workspace
+            const workspaceId = req.user?.activeWorkspaceId
+            const isOwnCredential =
+                !!workspaceId &&
+                !!bodyCredentialId &&
+                (await getRunningExpressApp().AppDataSource.getRepository(Credential).countBy({ id: bodyCredentialId, workspaceId })) > 0
+            if (!isOwnCredential) {
+                throw new InternalFlowiseError(
+                    StatusCodes.UNAUTHORIZED,
+                    `Error: textToSpeechController.generateTextToSpeech - credential not available in this workspace!`
+                )
+            }
             provider = bodyProvider
             credentialId = bodyCredentialId
             voice = bodyVoice
@@ -80,8 +107,6 @@ const generateTextToSpeech = async (req: Request, res: Response) => {
         res.setHeader('Content-Type', 'text/event-stream')
         res.setHeader('Cache-Control', 'no-cache')
         res.setHeader('Connection', 'keep-alive')
-        res.setHeader('Access-Control-Allow-Origin', '*')
-        res.setHeader('Access-Control-Allow-Headers', 'Cache-Control')
 
         const appServer = getRunningExpressApp()
         const options = {
@@ -192,13 +217,6 @@ const abortTextToSpeech = async (req: Request, res: Response) => {
         const ttsAbortId = `tts_${chatId}_${chatMessageId}`
         appServer.abortControllerPool.abort(ttsAbortId)
 
-        // Also abort the main chat flow AbortController for auto-TTS
-        const chatFlowAbortId = `${chatflowId}_${chatId}`
-        if (appServer.abortControllerPool.get(chatFlowAbortId)) {
-            appServer.abortControllerPool.abort(chatFlowAbortId)
-            appServer.sseStreamer.streamMetadataEvent(chatId, { chatId, chatMessageId })
-        }
-
         // Send abort event to client
         appServer.sseStreamer.streamTTSAbortEvent(chatId, chatMessageId)
 
@@ -218,7 +236,15 @@ const getVoices = async (req: Request, res: Response, next: NextFunction) => {
             throw new InternalFlowiseError(StatusCodes.BAD_REQUEST, `Error: textToSpeechController.getVoices - provider not provided!`)
         }
 
-        const voices = await textToSpeechService.getVoices(provider as any, credentialId as string)
+        const workspaceId = req.user?.activeWorkspaceId
+        if (!workspaceId) {
+            throw new InternalFlowiseError(
+                StatusCodes.NOT_FOUND,
+                `Error: textToSpeechController.getVoices - workspace ${workspaceId} not found!`
+            )
+        }
+
+        const voices = await textToSpeechService.getVoices(provider as any, credentialId as string, workspaceId)
 
         return res.json(voices)
     } catch (error) {

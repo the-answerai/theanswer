@@ -49,7 +49,7 @@ export class FlowiseChatGroq extends BaseChatModel<BaseChatModelCallOptions> imp
         }
 
         const responseMeta = (response as AIMessage).response_metadata
-        const usage = responseMeta?.usage
+        const usage = responseMeta?.usage as Record<string, number> | undefined
 
         const usageMetadata = usage
             ? {

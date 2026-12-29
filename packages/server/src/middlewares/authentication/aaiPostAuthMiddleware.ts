@@ -84,6 +84,14 @@ export const aaiPostAuthMiddleware = (AppDataSource: DataSource) => {
                 ...enrichedData,
                 // Override defaultChatflowId if we just created one
                 defaultChatflowId: defaultChatflowId || enrichedData.defaultChatflowId,
+                // API keys carry their own permissions and workspace: never widen them to the key owner's
+                ...(passportUser.authMethod === 'apikey' && {
+                    roles: [],
+                    permissions: passportUser.permissions,
+                    activeWorkspaceId: passportUser.activeWorkspaceId,
+                    activeWorkspace: passportUser.activeWorkspace,
+                    isOrganizationAdmin: false
+                }),
                 // Preserve workspace fields from passport if already set
                 ...(!passportUser.activeWorkspaceId && {
                     activeWorkspaceId: enrichedData.activeWorkspaceId,

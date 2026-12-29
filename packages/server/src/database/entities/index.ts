@@ -17,6 +17,7 @@ import { Evaluator } from './Evaluator'
 import { ApiKey } from './ApiKey'
 import { CustomTemplate } from './CustomTemplate'
 import { Execution } from './Execution'
+import { CustomMcpServer } from './CustomMcpServer'
 import { LoginActivity, WorkspaceShared, WorkspaceUsers } from '../../enterprise/database/entities/EnterpriseEntities'
 // Enterprise entities needed for workspace system (keep these)
 import { Role } from '../../enterprise/database/entities/role.entity'
@@ -25,6 +26,8 @@ import { Workspace } from '../../enterprise/database/entities/workspace.entity'
 import { WorkspaceUser } from '../../enterprise/database/entities/workspace-user.entity'
 import { LoginMethod } from '../../enterprise/database/entities/login-method.entity'
 import { LoginSession } from '../../enterprise/database/entities/login-session.entity'
+import { ScheduleRecord } from './ScheduleRecord'
+import { ScheduleTriggerLog } from './ScheduleTriggerLog'
 
 // Use enterprise User/Organization with AAI fields added
 import { User } from '../../enterprise/database/entities/user.entity'
@@ -73,12 +76,15 @@ export const entities = {
     WorkspaceUsers,
     LoginActivity,
     WorkspaceShared,
+    CustomMcpServer,
     Role,
     OrganizationUser,
     Workspace,
     WorkspaceUser,
     LoginMethod,
-    LoginSession
+    LoginSession,
+    ScheduleRecord,
+    ScheduleTriggerLog
 }
 
 export * from './Subscription'

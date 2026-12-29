@@ -1,6 +1,8 @@
+import { isValidUUID } from 'flowise-components'
 import { v4 as uuidv4 } from 'uuid'
 import { StatusCodes } from 'http-status-codes'
 import { getRunningExpressApp } from '../../utils/getRunningExpressApp'
+import { ChatFlow } from '../../database/entities/ChatFlow'
 import { Lead } from '../../database/entities/Lead'
 import { ILead } from '../../Interface'
 import { InternalFlowiseError } from '../../errors/internalFlowiseError'
@@ -21,12 +23,25 @@ const getAllLeads = async (chatflowid: string) => {
 }
 
 const createLead = async (body: Partial<ILead>) => {
+    const chatflow =
+        isValidUUID(body.chatflowid ?? '') &&
+        (await getRunningExpressApp().AppDataSource.getRepository(ChatFlow).findOneBy({ id: body.chatflowid }))
+    if (!chatflow) throw new InternalFlowiseError(StatusCodes.NOT_FOUND, `Chatflow ${body.chatflowid} not found`)
+
     try {
         const chatId = body.chatId ?? uuidv4()
 
         const newLead = new Lead()
-        Object.assign(newLead, body)
-        Object.assign(newLead, { chatId })
+        // Whitelist allowed fields to prevent mass assignment vulnerability
+        // Only copy explicitly allowed fields from request body
+        const allowedFields: (keyof ILead)[] = ['chatflowid', 'name', 'email', 'phone']
+        for (const field of allowedFields) {
+            if (body[field] !== undefined) {
+                newLead[field] = body[field] as any
+            }
+        }
+        // Set chatId explicitly (either from body or auto-generated)
+        newLead.chatId = chatId
 
         const appServer = getRunningExpressApp()
         const lead = appServer.AppDataSource.getRepository(Lead).create(newLead)

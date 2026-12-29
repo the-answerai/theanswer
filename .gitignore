@@ -4,6 +4,8 @@
 **/node_modules
 **/package-lock.json
 # **/yarn.lock
+!**/examples/package-lock.json
+**/yarn.lock
 
 ## logs
 **/logs
@@ -198,3 +200,18 @@ requiredVars.env
 bwsconfig.json
 .bwsconfig.cache
 _docs/
+
+# =============================================================================
+# Proprietary paths (should never exist in OSS)
+# =============================================================================
+extensions/
+
+# Only allow apps/oss-app, ignore all other apps
+apps/*/
+!apps/oss-app/
+
+# Claude - session/user specific files
+.claude/plans/
+.claude/settings.local.json
+.claude/agent-memory/*
+

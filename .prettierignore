@@ -9,3 +9,4 @@ scripts/bws-secure/**/.env*
 .env.secure.*
 
 *.md
+pnpm-lock.yaml

@@ -4,8 +4,9 @@ import { BaseCache } from '@langchain/core/caches'
 import { ICommonObject, IMultiModalOption, INode, INodeData, INodeOptionsValue, INodeParams } from '../../../src/Interface'
 import { convertMultiOptionsToStringArray, getBaseClasses } from '../../../src/utils'
 import { getModels, MODEL_TYPE } from '../../../src/modelLoader'
-import { ChatGoogleGenerativeAI, GoogleGenerativeAIChatInput } from './FlowiseChatGoogleGenerativeAI'
-import type FlowiseGoogleAICacheManager from '../../cache/GoogleGenerativeAIContextCache/FlowiseGoogleAICacheManager'
+import { GoogleGenerativeAIChatInput } from '@langchain/google-genai'
+import { ChatGoogleGenerativeAI } from './FlowiseChatGoogleGenerativeAI'
+import { rejectEndpointOverrides } from '../../../src/aaiUtils'
 
 class AAIGoogleGenerativeAI_ChatModels implements INode {
     label: string
@@ -158,14 +159,6 @@ class AAIGoogleGenerativeAI_ChatModels implements INode {
                 additionalParams: true
             },
             {
-                label: 'Base URL',
-                name: 'baseUrl',
-                type: 'string',
-                description: 'Base URL for the API. Leave empty to use the default.',
-                optional: true,
-                additionalParams: true
-            },
-            {
                 label: 'Allow Image Uploads',
                 name: 'allowImageUploads',
                 type: 'boolean',
@@ -204,6 +197,8 @@ class AAIGoogleGenerativeAI_ChatModels implements INode {
     }
 
     async init(nodeData: INodeData, _: string, _options: ICommonObject): Promise<any> {
+        rejectEndpointOverrides(nodeData, ['baseUrl'], this.label)
+
         // Use AAI default credentials instead of user-provided credentials
         const apiKey = process.env.AAI_DEFAULT_GOOGLE_GENERATIVE_AI_API_KEY
 
@@ -220,9 +215,7 @@ class AAIGoogleGenerativeAI_ChatModels implements INode {
         const harmCategory = nodeData.inputs?.harmCategory as string
         const harmBlockThreshold = nodeData.inputs?.harmBlockThreshold as string
         const cache = nodeData.inputs?.cache as BaseCache
-        const _contextCache = nodeData.inputs?.contextCache as FlowiseGoogleAICacheManager
         const streaming = nodeData.inputs?.streaming as boolean
-        const baseUrl = nodeData.inputs?.baseUrl as string | undefined
         const _responseModalities = nodeData.inputs?.responseModalities as string
 
         const allowImageUploads = nodeData.inputs?.allowImageUploads as boolean
@@ -238,7 +231,6 @@ class AAIGoogleGenerativeAI_ChatModels implements INode {
         if (topK) obj.topK = parseFloat(topK)
         if (cache) obj.cache = cache
         if (temperature) obj.temperature = parseFloat(temperature)
-        if (baseUrl) obj.baseUrl = baseUrl
         // if (responseModalities) obj.responseModalities = convertMultiOptionsToStringArray(responseModalities)
 
         // Safety Settings

@@ -15,7 +15,8 @@ const getAgentTools = async (req: Request, res: Response, next: NextFunction) =>
         if (!req.user) {
             throw new InternalFlowiseError(StatusCodes.UNAUTHORIZED, 'Authentication required')
         }
-        const apiResponse = await openaiRealTimeService.getAgentTools(req.user as IUser, req.params.id)
+        const workspaceId = req.user?.activeWorkspaceId
+        const apiResponse = await openaiRealTimeService.getAgentTools(req.user as IUser, req.params.id, workspaceId)
         return res.json(apiResponse)
     } catch (error) {
         next(error)
@@ -57,9 +58,11 @@ const executeAgentTool = async (req: Request, res: Response, next: NextFunction)
         if (!req.user) {
             throw new InternalFlowiseError(StatusCodes.UNAUTHORIZED, 'Authentication required')
         }
+        const workspaceId = req.user?.activeWorkspaceId
         const apiResponse = await openaiRealTimeService.executeAgentTool(
             req.user as IUser,
             req.params.id,
+            workspaceId,
             req.body.chatId,
             req.body.toolName,
             req.body.inputArgs,

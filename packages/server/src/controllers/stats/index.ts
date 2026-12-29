@@ -1,13 +1,17 @@
 import { StatusCodes } from 'http-status-codes'
 import { Request, Response, NextFunction } from 'express'
 import statsService from '../../services/stats'
-import { ChatMessageRatingType, ChatType, IUser } from '../../Interface'
+import { ChatMessageRatingType, ChatType } from '../../Interface'
 import { InternalFlowiseError } from '../../errors/internalFlowiseError'
 
 const getChatflowStats = async (req: Request, res: Response, next: NextFunction) => {
     try {
         if (typeof req.params === 'undefined' || !req.params.id) {
             throw new InternalFlowiseError(StatusCodes.PRECONDITION_FAILED, `Error: statsController.getChatflowStats - id not provided!`)
+        }
+        const activeWorkspaceId = req.user?.activeWorkspaceId
+        if (!activeWorkspaceId) {
+            throw new InternalFlowiseError(StatusCodes.UNAUTHORIZED, `Error: statsController.getChatflowStats - unauthorized!`)
         }
         const chatflowid = req.params.id
         const _chatTypes = req.query?.chatType as string | undefined
@@ -46,15 +50,12 @@ const getChatflowStats = async (req: Request, res: Response, next: NextFunction)
             }
         }
         const apiResponse = await statsService.getChatflowStats(
-            req.user as IUser,
             chatflowid,
+            activeWorkspaceId,
             chatTypes,
             startDate,
             endDate,
-            '',
-            true,
-            feedbackTypeFilters,
-            req.user?.activeWorkspaceId
+            feedbackTypeFilters
         )
         return res.json(apiResponse)
     } catch (error) {

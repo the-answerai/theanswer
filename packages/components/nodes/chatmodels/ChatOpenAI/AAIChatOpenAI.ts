@@ -4,7 +4,7 @@ import { ICommonObject, IMultiModalOption, INode, INodeData, INodeOptionsValue, 
 import { getBaseClasses } from '../../../src/utils'
 import { ChatOpenAI } from './FlowiseChatOpenAI'
 import { getModels, MODEL_TYPE } from '../../../src/modelLoader'
-import { HttpsProxyAgent } from 'https-proxy-agent'
+import { rejectEndpointOverrides } from '../../../src/aaiUtils'
 import { OpenAI as OpenAIClient } from 'openai'
 
 class AAIChatOpenAI_ChatModels implements INode {
@@ -118,20 +118,6 @@ class AAIChatOpenAI_ChatModels implements INode {
                 additionalParams: true
             },
             {
-                label: 'BasePath',
-                name: 'basepath',
-                type: 'string',
-                optional: true,
-                additionalParams: true
-            },
-            {
-                label: 'Proxy Url',
-                name: 'proxyUrl',
-                type: 'string',
-                optional: true,
-                additionalParams: true
-            },
-            {
                 label: 'BaseOptions',
                 name: 'baseOptions',
                 type: 'json',
@@ -224,14 +210,14 @@ class AAIChatOpenAI_ChatModels implements INode {
         const stopSequence = nodeData.inputs?.stopSequence as string
         const streaming = nodeData.inputs?.streaming as boolean
         const strictToolCalling = nodeData.inputs?.strictToolCalling as boolean
-        const basePath = nodeData.inputs?.basepath as string
-        const proxyUrl = nodeData.inputs?.proxyUrl as string
         const baseOptions = nodeData.inputs?.baseOptions
         const reasoningEffort = nodeData.inputs?.reasoningEffort as OpenAIClient.ReasoningEffort | null
         const promptCacheKey = nodeData.inputs?.promptCacheKey as string
 
         const allowImageUploads = nodeData.inputs?.allowImageUploads as boolean
         const imageResolution = nodeData.inputs?.imageResolution as string
+
+        rejectEndpointOverrides(nodeData, ['basepath', 'proxyUrl'], this.label)
 
         // Use AAI default credentials instead of user-provided credentials
         const openAIApiKey = process.env.AAI_DEFAULT_OPENAI_API_KEY
@@ -281,17 +267,9 @@ class AAIChatOpenAI_ChatModels implements INode {
             }
         }
 
-        if (basePath || parsedBaseOptions) {
+        if (parsedBaseOptions) {
             obj.configuration = {
-                baseURL: basePath,
                 defaultHeaders: parsedBaseOptions
-            }
-        }
-
-        if (proxyUrl) {
-            obj.configuration = {
-                ...obj?.configuration,
-                httpAgent: new HttpsProxyAgent(proxyUrl)
             }
         }
 

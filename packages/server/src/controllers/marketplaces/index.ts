@@ -4,6 +4,7 @@ import { InternalFlowiseError } from '../../errors/internalFlowiseError'
 import { IUser } from '../../Interface'
 import marketplacesService from '../../services/marketplaces'
 import checkOwnership from '../../utils/checkOwnership'
+import { stripProtectedFields } from '../../utils/stripProtectedFields'
 
 // Get all templates for marketplaces
 const getAllTemplates = async (req: Request, res: Response, next: NextFunction) => {
@@ -86,18 +87,20 @@ const saveCustomTemplate = async (req: Request, res: Response, next: NextFunctio
                 `Error: marketplacesService.saveCustomTemplate - body not provided!`
             )
         }
-        const body = req.body
-        body.workspaceId = req.user?.activeWorkspaceId
-        if (!body.workspaceId) {
+        const workspaceId = req.user?.activeWorkspaceId
+        if (!workspaceId) {
             throw new InternalFlowiseError(
                 StatusCodes.NOT_FOUND,
-                `Error: marketplacesController.saveCustomTemplate - workspace ${body.workspaceId} not found!`
+                `Error: marketplacesController.saveCustomTemplate - workspace ${workspaceId} not found!`
             )
         }
         if (!req.user) {
             throw new InternalFlowiseError(StatusCodes.UNAUTHORIZED, 'Authentication required')
         }
-        const apiResponse = await marketplacesService.saveCustomTemplate(body, req.user as IUser)
+        const apiResponse = await marketplacesService.saveCustomTemplate(
+            { ...stripProtectedFields(req.body), workspaceId },
+            req.user as IUser
+        )
         return res.json(apiResponse)
     } catch (error) {
         next(error)

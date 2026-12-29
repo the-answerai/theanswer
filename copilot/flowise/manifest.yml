@@ -65,6 +65,10 @@ variables: # Pass environment variables as key value pairs.
     DOMAIN: 'http://flowise:4000'
     FLOWISE_DOMAIN: 'http://flowise:4000'
     API_HOST: 'https://api.${CLIENT_DOMAIN}'
+    # The other address of this service. Chatflows may call each other through it.
+    OWN_ADDRESSES: 'https://flowise.${CLIENT_DOMAIN}'
+    # Address of the web app. The API accepts signed-in browser requests from it.
+    AUTH0_BASE_URL: 'https://${CLIENT_DOMAIN}'
     NODE_ENV: 'production'
     PORT: '4000'
     NUMBER_OF_PROXIES: '1'
@@ -88,6 +92,8 @@ variables: # Pass environment variables as key value pairs.
         from_cfn: ${COPILOT_APPLICATION_NAME}-${COPILOT_ENVIRONMENT_NAME}-FlowiseEncryptionKeyRegion
     SECRETKEY_AWS_NAME:
         from_cfn: ${COPILOT_APPLICATION_NAME}-${COPILOT_ENVIRONMENT_NAME}-FlowiseEncryptionKeyName
+    # The server stores its sign-in secrets under this prefix. The task role may only touch secrets that start with it.
+    SECRETKEY_AWS_AUTH_PREFIX: '${COPILOT_APPLICATION_NAME}-${COPILOT_ENVIRONMENT_NAME}-FlowiseEncryptionKey-'
 
 env_file: copilot.${COPILOT_APPLICATION_NAME}.env
 

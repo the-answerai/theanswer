@@ -1,6 +1,6 @@
 import { INode, INodeData, INodeParams, ICommonObject } from '../../../src/Interface'
-import { TextSplitter } from 'langchain/text_splitter'
-import { Document } from 'langchain/document'
+import { TextSplitter } from '@langchain/textsplitters'
+import { Document } from '@langchain/core/documents'
 import { GmailService } from './GmailService'
 import { omit } from 'lodash'
 import { getCredentialData } from '../../../src/utils'

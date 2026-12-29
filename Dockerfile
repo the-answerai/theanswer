@@ -4,7 +4,7 @@
 # If you need more help, visit the Dockerfile reference guide at
 # https://docs.docker.com/go/dockerfile-reference/
 
-FROM --platform=linux/amd64 node:20-alpine as base
+FROM --platform=linux/amd64 node:24-alpine as base
 
 # Add metadata labels
 LABEL maintainer="AnswerAI Team"
@@ -24,7 +24,7 @@ RUN apk add --no-cache chromium
 RUN apk add --no-cache curl
 
 #install PNPM globaly
-RUN npm install -g pnpm turbo@1
+RUN npm install -g pnpm@10.28.2 turbo@1
 RUN pnpm config set store-dir /root/.pnpm-store
 
 ENV PUPPETEER_SKIP_DOWNLOAD=true
@@ -50,8 +50,11 @@ COPY --from=pruner /app/out/json/ .
 # Copy scripts directory before pnpm install since postinstall script needs it
 COPY scripts/ ./scripts/
 
+# turbo 1 drops entries when it prunes this lockfile, so install from the full one
+COPY pnpm-lock.yaml ./
+
 # First install the dependencies (as they change less often)
-RUN --mount=type=cache,id=pnpm,target=/root/.pnpm-store pnpm install 
+RUN --mount=type=cache,id=pnpm,target=/root/.pnpm-store pnpm install --frozen-lockfile
 
 # Copy the rest of the source files into the image.
 COPY --from=pruner /app/out/full/ .

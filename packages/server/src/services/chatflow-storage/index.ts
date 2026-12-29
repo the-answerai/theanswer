@@ -52,14 +52,8 @@ class ChatFlowStorageService {
         const s3Config: S3ClientConfig = {
             region: region,
             endpoint: customURL,
-            forcePathStyle: forcePathStyle
-        }
-
-        if (accessKeyId && secretAccessKey) {
-            s3Config.credentials = {
-                accessKeyId: accessKeyId,
-                secretAccessKey: secretAccessKey
-            }
+            forcePathStyle: forcePathStyle,
+            ...(accessKeyId && secretAccessKey ? { credentials: { accessKeyId, secretAccessKey } } : {})
         }
 
         const s3Client = new S3Client(s3Config)

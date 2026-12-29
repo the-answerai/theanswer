@@ -168,10 +168,6 @@ class AAIDeepseek_ChatModels implements INode {
         if (baseOptions) {
             try {
                 parsedBaseOptions = typeof baseOptions === 'object' ? baseOptions : JSON.parse(baseOptions)
-                if (parsedBaseOptions.baseURL) {
-                    console.warn("The 'baseURL' parameter is not allowed when using the AAI ChatDeepseek node.")
-                    parsedBaseOptions.baseURL = undefined
-                }
             } catch (exception) {
                 throw new Error('Invalid JSON in the BaseOptions: ' + exception)
             }
@@ -180,8 +176,9 @@ class AAIDeepseek_ChatModels implements INode {
         const model = new ChatOpenAI({
             ...obj,
             configuration: {
-                baseURL: this.baseURL,
-                ...parsedBaseOptions
+                // Extra headers only: any other client option could send the shared key to another host
+                defaultHeaders: parsedBaseOptions?.defaultHeaders,
+                baseURL: this.baseURL
             }
         })
         return model

@@ -1,5 +1,5 @@
 import { DataSource } from 'typeorm'
-import { z } from 'zod'
+import { z } from 'zod/v3'
 import { RunnableConfig } from '@langchain/core/runnables'
 import { CallbackManagerForToolRun, Callbacks, CallbackManager, parseCallbackConfigArg } from '@langchain/core/callbacks/manager'
 import { StructuredTool } from '@langchain/core/tools'
@@ -12,6 +12,7 @@ import {
     parseWithTypeConversion
 } from '../../../src/utils'
 import { isValidUUID, isValidURL } from '../../../src/validator'
+import { getFlowCallHeaders } from '../../../src/flowCall'
 import { v4 as uuidv4 } from 'uuid'
 
 class ChatflowTool_Tools implements INode {
@@ -212,6 +213,7 @@ class ChatflowTool_Tools implements INode {
             chatflowid: selectedChatflowId,
             startNewSession,
             headers,
+            workspaceId: options.workspaceId as string,
             input: toolInput,
             overrideConfig
         })
@@ -237,6 +239,8 @@ class ChatflowTool extends StructuredTool {
 
     headers = {}
 
+    workspaceId?: string
+
     overrideConfig?: object
 
     schema = z.object({
@@ -253,6 +257,7 @@ class ChatflowTool extends StructuredTool {
         startNewSession,
         baseURL,
         headers,
+        workspaceId,
         overrideConfig
     }: {
         name: string
@@ -263,6 +268,7 @@ class ChatflowTool extends StructuredTool {
         startNewSession: boolean
         baseURL: string
         headers: ICommonObject
+        workspaceId?: string
         overrideConfig?: object
     }) {
         super()
@@ -272,6 +278,7 @@ class ChatflowTool extends StructuredTool {
         this.baseURL = baseURL
         this.startNewSession = startNewSession
         this.headers = headers
+        this.workspaceId = workspaceId
         this.chatflowid = chatflowid
         this.overrideConfig = overrideConfig
         this.returnDirect = returnDirect
@@ -343,19 +350,22 @@ class ChatflowTool extends StructuredTool {
             }
         }
 
+        const apiURL = `${this.baseURL}/api/v1/prediction/${this.chatflowid}`
+
         const options = {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
                 'flowise-tool': 'true',
-                ...this.headers
+                ...this.headers,
+                ...(await getFlowCallHeaders(apiURL, this.workspaceId))
             },
             body: JSON.stringify(body)
         }
 
         const code = `
 const fetch = require('node-fetch');
-const url = "${this.baseURL}/api/v1/prediction/${this.chatflowid}";
+const url = $apiURL;
 
 const body = $callBody;
 
@@ -374,7 +384,8 @@ try {
         // Create additional sandbox variables
         const additionalSandbox: ICommonObject = {
             $callOptions: options,
-            $callBody: body
+            $callBody: body,
+            $apiURL: apiURL
         }
 
         const sandbox = createCodeExecutionSandbox('', [], {}, additionalSandbox)

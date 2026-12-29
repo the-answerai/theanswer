@@ -1,6 +1,7 @@
 import axios from 'axios'
 import { v4 as uuidv4 } from 'uuid'
 import { ICommonObject } from '../src'
+import { getFlowCallHeaders } from '../src/flowCall'
 
 import { getModelConfigByModelName, MODEL_TYPE } from '../src/modelLoader'
 
@@ -88,6 +89,15 @@ export class EvaluationRunner {
 
     public async runEvaluations(data: ICommonObject) {
         const chatflowIds = JSON.parse(data.chatflowId)
+
+        if (!Array.isArray(chatflowIds)) {
+            throw new Error('chatflowId must be a valid array')
+        }
+
+        if (!data.dataset || !Array.isArray(data.dataset.rows)) {
+            throw new Error('dataset.rows must be a valid array')
+        }
+
         const returnData: ICommonObject = {}
         returnData.evaluationId = data.evaluationId
         returnData.runDate = new Date()
@@ -120,6 +130,7 @@ export class EvaluationRunner {
             if (apiKey) {
                 headers['Authorization'] = `Bearer ${apiKey}`
             }
+            const predictionUrl = `${this.baseURL}/api/v1/prediction/${chatflowId}`
             let axiosConfig = {
                 headers: headers
             }
@@ -132,7 +143,9 @@ export class EvaluationRunner {
                 postData.overrideConfig = { sessionId: data.sessionId }
             }
             try {
-                let response = await axios.post(`${this.baseURL}/api/v1/prediction/${chatflowId}`, postData, axiosConfig)
+                // Private chatflows without a bound key accept calls signed for their own workspace
+                Object.assign(headers, await getFlowCallHeaders(predictionUrl, data.workspaceId))
+                let response = await axios.post(predictionUrl, postData, axiosConfig)
                 let agentFlowMetrics: any[] = []
                 if (response?.data?.agentFlowExecutedData) {
                     for (let i = 0; i < response.data.agentFlowExecutedData.length; i++) {

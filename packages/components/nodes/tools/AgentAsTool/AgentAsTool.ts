@@ -1,5 +1,5 @@
 import { DataSource } from 'typeorm'
-import { z } from 'zod'
+import { z } from 'zod/v3'
 import { RunnableConfig } from '@langchain/core/runnables'
 import { CallbackManagerForToolRun, Callbacks, CallbackManager, parseCallbackConfigArg } from '@langchain/core/callbacks/manager'
 import { StructuredTool } from '@langchain/core/tools'
@@ -12,6 +12,7 @@ import {
     parseWithTypeConversion
 } from '../../../src/utils'
 import { isValidUUID, isValidURL } from '../../../src/validator'
+import { getFlowCallHeaders } from '../../../src/flowCall'
 import { v4 as uuidv4 } from 'uuid'
 
 class AgentAsTool_Tools implements INode {
@@ -202,6 +203,7 @@ class AgentAsTool_Tools implements INode {
             agentflowid: selectedAgentflowId,
             startNewSession,
             headers,
+            workspaceId: options.workspaceId as string,
             input: toolInput,
             overrideConfig
         })
@@ -227,6 +229,8 @@ class AgentflowTool extends StructuredTool {
 
     headers = {}
 
+    workspaceId?: string
+
     overrideConfig?: object
 
     schema = z.object({
@@ -243,6 +247,7 @@ class AgentflowTool extends StructuredTool {
         startNewSession,
         baseURL,
         headers,
+        workspaceId,
         overrideConfig
     }: {
         name: string
@@ -253,6 +258,7 @@ class AgentflowTool extends StructuredTool {
         startNewSession: boolean
         baseURL: string
         headers: ICommonObject
+        workspaceId?: string
         overrideConfig?: object
     }) {
         super()
@@ -262,6 +268,7 @@ class AgentflowTool extends StructuredTool {
         this.baseURL = baseURL
         this.startNewSession = startNewSession
         this.headers = headers
+        this.workspaceId = workspaceId
         this.agentflowid = agentflowid
         this.overrideConfig = overrideConfig
         this.returnDirect = returnDirect
@@ -333,19 +340,22 @@ class AgentflowTool extends StructuredTool {
             }
         }
 
+        const apiURL = `${this.baseURL}/api/v1/prediction/${this.agentflowid}`
+
         const options = {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
                 'flowise-tool': 'true',
-                ...this.headers
+                ...this.headers,
+                ...(await getFlowCallHeaders(apiURL, this.workspaceId))
             },
             body: JSON.stringify(body)
         }
 
         const code = `
 const fetch = require('node-fetch');
-const url = "${this.baseURL}/api/v1/prediction/${this.agentflowid}";
+const url = $apiURL;
 
 const body = $callBody;
 
@@ -364,7 +374,8 @@ try {
         // Create additional sandbox variables
         const additionalSandbox: ICommonObject = {
             $callOptions: options,
-            $callBody: body
+            $callBody: body,
+            $apiURL: apiURL
         }
 
         const sandbox = createCodeExecutionSandbox('', [], {}, additionalSandbox)

@@ -39,6 +39,14 @@ import { ModifyExecutionSessionIdFieldType1748450230238 } from './1748450230238-
 import { AddTextToSpeechToChatFlow1754986480347 } from './1754986480347-AddTextToSpeechToChatFlow'
 import { ModifyChatflowType1755066758601 } from './1755066758601-ModifyChatflowType'
 import { AddChatFlowNameIndex1759424903973 } from './1759424903973-AddChatFlowNameIndex'
+import { AddApiKeyPermission1765360298674 } from './1765360298674-AddApiKeyPermission'
+import { AddReasonContentToChatMessage1764759496768 } from './1764759496768-AddReasonContentToChatMessage'
+import { AddWebhookSecretToChatFlow1776240000001 } from './1776240000001-AddWebhookSecretToChatFlow'
+import { AddCustomMcpServer1766000000000 } from './1766000000000-AddCustomMcpServer'
+import { AddMcpServerConfigToChatFlow1767000000000 } from './1767000000000-AddMcpServerConfigToChatFlow'
+import { AddScheduleEntities1772000000000 } from './1772000000000-AddScheduleEntities'
+import { AddSSOIdentityBinding1780000000000 } from '../../../enterprise/database/migrations/postgres/1780000000000-AddSSOIdentityBinding'
+
 import { AddAuthTables1720230151482 } from '../../../enterprise/database/migrations/postgres/1720230151482-AddAuthTables'
 import { AddWorkspace1720230151484 } from '../../../enterprise/database/migrations/postgres/1720230151484-AddWorkspace'
 import { AddWorkspaceShared1726654922034 } from '../../../enterprise/database/migrations/postgres/1726654922034-AddWorkspaceShared'
@@ -193,6 +201,13 @@ export const postgresMigrations = [
     AddTextToSpeechToChatFlow1754986480347,
     ModifyChatflowType1755066758601,
     AddChatFlowNameIndex1759424903973,
+    AddApiKeyPermission1765360298674,
+    AddReasonContentToChatMessage1764759496768,
+    AddWebhookSecretToChatFlow1776240000001,
+    AddCustomMcpServer1766000000000,
+    AddMcpServerConfigToChatFlow1767000000000,
+    AddScheduleEntities1772000000000,
+    AddSSOIdentityBinding1780000000000,
     UpdateFiddlerCredentialsVisibility1768413137117,
     // AAI: Backfill workspaceId - runs LAST after all feature migrations
     AAIBackfillWorkspaceId1760000000002,

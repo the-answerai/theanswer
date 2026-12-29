@@ -13,7 +13,7 @@ import { DataSource } from 'typeorm'
 import { getCredentialData, getCredentialParam } from '../../../src/utils'
 import fetch from 'node-fetch'
 import { flatten, uniqWith, isEqual } from 'lodash'
-import { zodToJsonSchema } from 'zod-to-json-schema'
+import { toolSchemaToJsonSchema } from '../../../src/utils'
 import { AnalyticHandler } from '../../../src/handler'
 import { Moderation, checkInputs, streamResponse } from '../../moderation/Moderation'
 import { formatResponse } from '../../outputparsers/OutputParserHelpers'
@@ -34,6 +34,8 @@ class OpenAIAssistant_Agents implements INode {
     baseClasses: string[]
     inputs: INodeParams[]
     tags: string[]
+    badge: string
+    deprecateMessage: string
 
     constructor() {
         this.label = 'OpenAI Assistant'
@@ -43,6 +45,8 @@ class OpenAIAssistant_Agents implements INode {
         this.category = 'Agents'
         this.icon = 'assistant.svg'
         this.description = `An agent that uses OpenAI Assistant API to pick the tool and args to call`
+        this.badge = 'DEPRECATING'
+        this.deprecateMessage = 'OpenAI Assistant is deprecated and will be removed in a future release. Use Custom Assistant instead.'
         this.baseClasses = [this.type]
         this.tags = []
         this.inputs = [
@@ -175,7 +179,7 @@ class OpenAIAssistant_Agents implements INode {
         options.logger.info(`[${orgId}]: Clearing OpenAI Thread ${sessionId}`)
         try {
             if (sessionId && sessionId.startsWith('thread_')) {
-                await openai.beta.threads.del(sessionId)
+                await openai.beta.threads.delete(sessionId)
                 options.logger.info(`[${orgId}]: Successfully cleared OpenAI Thread ${sessionId}`)
             } else {
                 options.logger.error(`[${orgId}]: Error clearing OpenAI Thread ${sessionId}`)
@@ -580,7 +584,7 @@ class OpenAIAssistant_Agents implements INode {
                                         toolOutput
                                     })
                                 } catch (e) {
-                                    await analyticHandlers.onToolEnd(toolIds, e)
+                                    await analyticHandlers.onToolError(toolIds, e)
                                     console.error('Error executing tool', e)
                                     throw new Error(
                                         `Error executing tool. Tool: ${tool.name}. Thread ID: ${threadId}. Run ID: ${runThreadId}`
@@ -589,7 +593,7 @@ class OpenAIAssistant_Agents implements INode {
                             }
 
                             try {
-                                await handleToolSubmission({
+                                const result = await handleToolSubmission({
                                     openai,
                                     threadId,
                                     runThreadId,
@@ -606,9 +610,11 @@ class OpenAIAssistant_Agents implements INode {
                                     text,
                                     isStreamingStarted
                                 })
+                                text = result.text
+                                isStreamingStarted = result.isStreamingStarted
                             } catch (error) {
                                 console.error('Error submitting tool outputs:', error)
-                                await openai.beta.threads.runs.cancel(threadId, runThreadId)
+                                await openai.beta.threads.runs.cancel(runThreadId, { thread_id: threadId })
 
                                 const errMsg = `Error submitting tool outputs. Thread ID: ${threadId}. Run ID: ${runThreadId}`
 
@@ -633,7 +639,6 @@ class OpenAIAssistant_Agents implements INode {
 
                 await analyticHandlers.onLLMEnd(llmIds, llmOutput)
                 await analyticHandlers.onChainEnd(parentIds, messageData, true)
-
                 return {
                     text,
                     usedTools,
@@ -653,7 +658,7 @@ class OpenAIAssistant_Agents implements INode {
 
                     const timeout = setInterval(async () => {
                         try {
-                            const run = await openai.beta.threads.runs.retrieve(threadId, runId)
+                            const run = await openai.beta.threads.runs.retrieve(runId, { thread_id: threadId })
                             const state = run.status
 
                             if (state === 'completed') {
@@ -705,7 +710,7 @@ class OpenAIAssistant_Agents implements INode {
                                                 toolOutput
                                             })
                                         } catch (e) {
-                                            await analyticHandlers.onToolEnd(toolIds, e)
+                                            await analyticHandlers.onToolError(toolIds, e)
                                             console.error('Error executing tool', e)
                                             clearInterval(timeout)
                                             reject(
@@ -717,17 +722,18 @@ class OpenAIAssistant_Agents implements INode {
                                         }
                                     }
 
-                                    const newRun = await openai.beta.threads.runs.retrieve(threadId, runId)
+                                    const newRun = await openai.beta.threads.runs.retrieve(runId, { thread_id: threadId })
                                     const newStatus = newRun?.status
 
                                     try {
                                         if (submitToolOutputs.length && newStatus === 'requires_action') {
-                                            await openai.beta.threads.runs.submitToolOutputs(threadId, runId, {
-                                                tool_outputs: submitToolOutputs
+                                            await openai.beta.threads.runs.submitToolOutputs(runId, {
+                                                tool_outputs: submitToolOutputs,
+                                                thread_id: threadId
                                             })
                                             resolve(state)
                                         } else {
-                                            await openai.beta.threads.runs.cancel(threadId, runId)
+                                            await openai.beta.threads.runs.cancel(runId, { thread_id: threadId })
                                             resolve('requires_action_retry')
                                         }
                                     } catch (e) {
@@ -1035,8 +1041,9 @@ async function handleToolSubmission(params: ToolSubmissionParams): Promise<ToolS
     let updatedText = params.text
     let updatedIsStreamingStarted = params.isStreamingStarted
 
-    const stream = openai.beta.threads.runs.submitToolOutputsStream(threadId, runThreadId, {
-        tool_outputs: submitToolOutputs
+    const stream = openai.beta.threads.runs.submitToolOutputsStream(runThreadId, {
+        tool_outputs: submitToolOutputs,
+        thread_id: threadId
     })
 
     try {
@@ -1098,7 +1105,7 @@ async function handleToolSubmission(params: ToolSubmissionParams): Promise<ToolS
                                 toolOutput
                             })
                         } catch (e) {
-                            await analyticHandlers.onToolEnd(toolIds, e)
+                            await analyticHandlers.onToolError(toolIds, e)
                             console.error('Error executing tool', e)
                             throw new Error(`Error executing tool. Tool: ${tool.name}. Thread ID: ${threadId}. Run ID: ${runThreadId}`)
                         }
@@ -1138,7 +1145,7 @@ async function handleToolSubmission(params: ToolSubmissionParams): Promise<ToolS
         }
     } catch (error) {
         console.error('Error submitting tool outputs:', error)
-        await openai.beta.threads.runs.cancel(threadId, runThreadId)
+        await openai.beta.threads.runs.cancel(runThreadId, { thread_id: threadId })
 
         const errMsg = `Error submitting tool outputs. Thread ID: ${threadId}. Run ID: ${runThreadId}`
 
@@ -1158,7 +1165,7 @@ interface JSONSchema {
 }
 
 const formatToOpenAIAssistantTool = (tool: any): OpenAI.Beta.FunctionTool => {
-    const parameters = zodToJsonSchema(tool.schema) as JSONSchema
+    const parameters = toolSchemaToJsonSchema(tool.schema) as JSONSchema
 
     // For strict tools, we need to:
     // 1. Set additionalProperties to false

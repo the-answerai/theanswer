@@ -1,7 +1,7 @@
 import { ICommonObject, INode, INodeData, INodeParams } from '../../../src/Interface'
-import { TextSplitter } from 'langchain/text_splitter'
-import { BaseDocumentLoader } from 'langchain/document_loaders/base'
-import { Document } from 'langchain/document'
+import { TextSplitter } from '@langchain/textsplitters'
+import { BaseDocumentLoader } from '@langchain/classic/document_loaders/base'
+import { Document } from '@langchain/core/documents'
 const { YoutubeTranscript } = require('youtube-transcript')
 
 class Youtube_DocumentLoaders implements INode {
@@ -57,7 +57,7 @@ class Youtube_DocumentLoaders implements INode {
         let docs = []
 
         if (textSplitter) {
-            docs = await loader.loadAndSplit(textSplitter)
+            docs = await textSplitter.splitDocuments(await loader.load())
         } else {
             docs = await loader.load()
         }
