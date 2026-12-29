@@ -1,4 +1,4 @@
-FROM node:20-slim AS base
+FROM node:24-slim AS base
 
 # This Dockerfile is optimized for Next.js standalone mode deployment
 # Make sure you update both files if copying to documentation!
@@ -19,7 +19,7 @@ RUN apt-get update && apt-get install -y \
     unzip \
     wget \
     && rm -rf /var/lib/apt/lists/* \
-    && npm install -g pnpm turbo@1 \
+    && npm install -g pnpm@10.28.2 turbo@1 \
     && pnpm config set store-dir /root/.pnpm-store
 
 ################################################################################
@@ -100,7 +100,7 @@ RUN find /app -name "*.map" -delete 2>/dev/null || true && \
 
 ################################################################################
 
-FROM node:20-slim AS runner
+FROM node:24-slim AS runner
 WORKDIR /app
 
 # Install only runtime dependencies

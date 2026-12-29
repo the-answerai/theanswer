@@ -2,6 +2,7 @@ import { Document } from '@langchain/core/documents'
 import {
     addArrayFilesToStorage,
     addSingleFileToStorage,
+    extractResponseContent,
     getFileFromStorage,
     getFileFromUpload,
     ICommonObject,
@@ -48,6 +49,7 @@ import { Workspace } from '../../enterprise/database/entities/workspace.entity'
 import { getWorkspaceSearchOptions } from '../../enterprise/utils/ControllerServiceUtils'
 import { InternalFlowiseError } from '../../errors/internalFlowiseError'
 import { getErrorMessage } from '../../errors/utils'
+import { validateFileMimeTypeAndExtensionMatch } from '../../utils/fileValidation'
 import { databaseEntities, getAppVersion, saveUpsertFlowData } from '../../utils'
 import { DOCUMENT_STORE_BASE_FOLDER, INPUT_PARAMS_TYPE, OMIT_QUEUE_JOB_DATA } from '../../utils/constants'
 import { getRunningExpressApp } from '../../utils/getRunningExpressApp'
@@ -266,6 +268,9 @@ const getDocumentStoreById = async (storeId: string, workspaceId: string) => {
         }
         return entity
     } catch (error) {
+        if (error instanceof InternalFlowiseError) {
+            throw error
+        }
         throw new InternalFlowiseError(
             StatusCodes.INTERNAL_SERVER_ERROR,
             `Error: documentStoreServices.getDocumentStoreById - ${getErrorMessage(error)}`
@@ -483,7 +488,8 @@ const syncAndRefreshChunks = async (storeId: string, fileId: string, userId: str
             appDataSource: appServer.AppDataSource,
             databaseEntities,
             logger,
-            processRaw: true
+            processRaw: true,
+            workspaceId
         }
 
         let persistedChunks = 0
@@ -516,7 +522,7 @@ const syncAndRefreshChunks = async (storeId: string, fileId: string, userId: str
                 saveFailed = true
             }
         } else {
-            const docs = await _splitIntoChunks(appServer.AppDataSource, componentNodes, data, userId, organizationId)
+            const docs = await _splitIntoChunks(appServer.AppDataSource, componentNodes, data, userId, organizationId, entity.workspaceId)
             for (let i = 0; i < docs.length; i += SAVE_BATCH_SIZE) {
                 const batch = docs.slice(i, i + SAVE_BATCH_SIZE)
                 try {
@@ -660,7 +666,7 @@ const deleteDocumentStoreFileChunk = async (storeId: string, docId: string, chun
     }
 }
 
-const deleteVectorStoreFromStore = async (storeId: string, workspaceId: string) => {
+const deleteVectorStoreFromStore = async (storeId: string, workspaceId: string, docId?: string) => {
     try {
         const appServer = getRunningExpressApp()
         const componentNodes = appServer.nodesPool.componentNodes
@@ -732,7 +738,7 @@ const deleteVectorStoreFromStore = async (storeId: string, workspaceId: string) 
 
         // Call the delete method of the vector store
         if (vectorStoreObj.vectorStoreMethods.delete) {
-            await vectorStoreObj.vectorStoreMethods.delete(vStoreNodeData, idsToDelete, options)
+            await vectorStoreObj.vectorStoreMethods.delete(vStoreNodeData, idsToDelete, { ...options, docId })
         }
     } catch (error) {
         throw new InternalFlowiseError(
@@ -849,7 +855,8 @@ const _splitIntoChunks = async (
     componentNodes: IComponentNodes,
     data: IDocumentStoreLoaderForPreview,
     userId: string,
-    organizationId: string
+    organizationId: string,
+    workspaceId?: string
 ) => {
     try {
         let splitterInstance = null
@@ -882,7 +889,8 @@ const _splitIntoChunks = async (
             appDataSource,
             databaseEntities,
             logger,
-            processRaw: true
+            processRaw: true,
+            workspaceId
         }
         const docNodeInstance = new nodeModule.nodeClass()
         let docs: IDocument[] = await docNodeInstance.init(nodeData, '', options)
@@ -899,7 +907,8 @@ const _normalizeFilePaths = async (
     appDataSource: DataSource,
     data: IDocumentStoreLoaderForPreview,
     entity: DocumentStore | null,
-    orgId: string
+    orgId: string,
+    workspaceId: string
 ) => {
     const keys = Object.getOwnPropertyNames(data.loaderConfig)
     let rehydrated = false
@@ -914,8 +923,15 @@ const _normalizeFilePaths = async (
         let documentStoreEntity: DocumentStore | null = entity
         if (input.startsWith('FILE-STORAGE::')) {
             if (!documentStoreEntity) {
+                if (!workspaceId) {
+                    throw new InternalFlowiseError(
+                        StatusCodes.PRECONDITION_FAILED,
+                        'workspaceId is required to resolve document store for FILE-STORAGE paths'
+                    )
+                }
                 documentStoreEntity = await appDataSource.getRepository(DocumentStore).findOneBy({
-                    id: data.storeId
+                    id: data.storeId,
+                    workspaceId
                 })
                 if (!documentStoreEntity) {
                     throw new InternalFlowiseError(StatusCodes.NOT_FOUND, `Document store ${data.storeId} not found`)
@@ -988,6 +1004,9 @@ const previewChunksMiddleware = async (
 
         return await previewChunks(executeData)
     } catch (error) {
+        if (error instanceof InternalFlowiseError) {
+            throw error
+        }
         throw new InternalFlowiseError(
             StatusCodes.INTERNAL_SERVER_ERROR,
             `Error: documentStoreServices.previewChunksMiddleware - ${getErrorMessage(error)}`
@@ -995,7 +1014,7 @@ const previewChunksMiddleware = async (
     }
 }
 
-export const previewChunks = async ({ appDataSource, componentNodes, data, orgId }: IExecutePreviewLoader) => {
+export const previewChunks = async ({ appDataSource, componentNodes, data, orgId, workspaceId }: IExecutePreviewLoader) => {
     try {
         if (data.preview) {
             if (
@@ -1007,9 +1026,9 @@ export const previewChunks = async ({ appDataSource, componentNodes, data, orgId
             }
         }
         if (!data.rehydrated) {
-            await _normalizeFilePaths(appDataSource, data, null, orgId)
+            await _normalizeFilePaths(appDataSource, data, null, orgId, workspaceId)
         }
-        let docs = await _splitIntoChunks(appDataSource, componentNodes, data, data.userId, data.organizationId)
+        let docs = await _splitIntoChunks(appDataSource, componentNodes, data, data.userId, data.organizationId, workspaceId)
         const totalChunks = docs.length
         const previewChunkOffset = Math.max(0, data.previewChunkOffset || 0)
 
@@ -1036,6 +1055,9 @@ export const previewChunks = async ({ appDataSource, componentNodes, data, orgId
             previewChunkOffset: previewChunkOffset
         }
     } catch (error) {
+        if (error instanceof InternalFlowiseError) {
+            throw error
+        }
         throw new InternalFlowiseError(
             StatusCodes.INTERNAL_SERVER_ERROR,
             `Error: documentStoreServices.previewChunks - ${getErrorMessage(error)}`
@@ -1255,7 +1277,7 @@ const _saveChunksToStorage = async (
         }
 
         //step 1: restore the full paths, if any
-        await _normalizeFilePaths(appDataSource, data, entity, orgId)
+        await _normalizeFilePaths(appDataSource, data, entity, orgId, workspaceId)
 
         //step 2: prepare loader node — streaming if supported, batch otherwise
         if (!data.loaderId) return
@@ -1283,7 +1305,8 @@ const _saveChunksToStorage = async (
             appDataSource,
             databaseEntities,
             logger,
-            processRaw: true
+            processRaw: true,
+            workspaceId
         }
 
         //step 3: remove all files associated with the loader
@@ -1555,6 +1578,18 @@ const updateVectorStoreConfigOnly = async (data: ICommonObject, workspaceId: str
         )
     }
 }
+/**
+ * Saves vector store configuration to the document store entity.
+ * Handles embedding, vector store, and record manager configurations.
+ *
+ * @example
+ * // Strict mode: Only save what's provided, clear the rest
+ * await saveVectorStoreConfig(ds, { storeId, embeddingName, embeddingConfig }, true, wsId)
+ *
+ * @example
+ * // Lenient mode: Reuse existing configs if not provided
+ * await saveVectorStoreConfig(ds, { storeId, vectorStoreName, vectorStoreConfig }, false, wsId)
+ */
 const saveVectorStoreConfig = async (appDataSource: DataSource, data: ICommonObject, isStrictSave = true, workspaceId: string) => {
     try {
         const entity = await appDataSource.getRepository(DocumentStore).findOneBy({
@@ -1619,6 +1654,15 @@ const saveVectorStoreConfig = async (appDataSource: DataSource, data: ICommonObj
     }
 }
 
+/**
+ * Inserts documents from document store into the configured vector store.
+ *
+ * Process:
+ * 1. Saves vector store configuration (embedding, vector store, record manager)
+ * 2. Sets document store status to UPSERTING
+ * 3. Performs the actual vector store upsert operation
+ * 4. Updates status to UPSERTED upon completion
+ */
 export const insertIntoVectorStore = async ({
     appDataSource,
     componentNodes,
@@ -1629,7 +1673,10 @@ export const insertIntoVectorStore = async ({
     workspaceId
 }: IExecuteVectorStoreInsert) => {
     try {
+        // Step 1: Save configuration based on isStrictSave mode
         const entity = await saveVectorStoreConfig(appDataSource, data, isStrictSave, workspaceId)
+
+        // Step 2: Mark as UPSERTING before starting the operation
         entity.status = DocumentStoreStatus.UPSERTING
         await appDataSource.getRepository(DocumentStore).save(entity)
 
@@ -1639,7 +1686,6 @@ export const insertIntoVectorStore = async ({
             componentNodes,
             telemetry,
             data,
-            isStrictSave,
             orgId,
             workspaceId
         )
@@ -1709,12 +1755,18 @@ const _insertIntoVectorStoreWorkerThread = async (
     componentNodes: IComponentNodes,
     telemetry: Telemetry,
     data: ICommonObject,
-    isStrictSave = true,
     orgId: string,
     workspaceId: string
 ) => {
     try {
-        const entity = await saveVectorStoreConfig(appDataSource, data, isStrictSave, workspaceId)
+        // Configuration already saved by insertIntoVectorStore, just retrieve the entity
+        const entity = await appDataSource.getRepository(DocumentStore).findOneBy({
+            id: data.storeId,
+            workspaceId: workspaceId
+        })
+        if (!entity) {
+            throw new InternalFlowiseError(StatusCodes.NOT_FOUND, `Document store ${data.storeId} not found`)
+        }
         let upsertHistory: Record<string, any> = {}
         const chatflowid = data.storeId // fake chatflowid because this is not tied to any chatflow
 
@@ -1788,7 +1840,7 @@ const _insertIntoVectorStoreWorkerThread = async (
                     docs.push(
                         new Document({
                             pageContent: chunk.pageContent,
-                            metadata: parseChunkMetadata(chunk.metadata)
+                            metadata: { ...parseChunkMetadata(chunk.metadata), docId: chunk.docId }
                         })
                     )
                 }
@@ -1823,7 +1875,7 @@ const _insertIntoVectorStoreWorkerThread = async (
                 const docs: Document[] = chunks.map((chunk: DocumentStoreFileChunk) => {
                     return new Document({
                         pageContent: chunk.pageContent,
-                        metadata: parseChunkMetadata(chunk.metadata)
+                        metadata: { ...parseChunkMetadata(chunk.metadata), docId: chunk.docId }
                     })
                 })
                 vStoreNodeData.inputs.document = docs
@@ -2244,6 +2296,7 @@ const upsertDocStore = async (
         const docStoreBody = typeof data.docStore === 'string' ? JSON.parse(data.docStore) : data.docStore
         const newDocumentStore = docStoreBody ?? { name: `Document Store ${Date.now().toString()}` }
         const docStore = DocumentStoreDTO.toEntity(newDocumentStore)
+        docStore.workspaceId = workspaceId // enforce trusted server-side value, never from user input
         const documentStore = appDataSource
             .getRepository(DocumentStore)
             .create({ ...docStore, userId: user.id, organizationId: user.organizationId })
@@ -2297,6 +2350,9 @@ const upsertDocStore = async (
             const fileBuffer = await getFileFromUpload(file.path ?? file.key)
             // Address file name with special characters: https://github.com/expressjs/multer/issues/1104
             file.originalname = Buffer.from(file.originalname, 'latin1').toString('utf8')
+
+            // Validate file extension, MIME type, and content to prevent security vulnerabilities
+            validateFileMimeTypeAndExtensionMatch(file.originalname, file.mimetype)
 
             try {
                 checkStorage(orgId, subscriptionId, usageCacheManager)
@@ -2419,6 +2475,8 @@ const upsertDocStore = async (
             recordManagerConfig
         }
 
+        // Use isStrictSave: false to preserve existing configurations during upsert
+        // This allows the operation to reuse existing embedding/vector store/record manager configs
         const res = await insertIntoVectorStore({
             appDataSource,
             componentNodes,
@@ -2613,7 +2671,7 @@ const generateDocStoreToolDesc = async (
     selectedChatModel: ICommonObject,
     userId: string,
     organizationId: string
-): Promise<string> => {
+): Promise<ICommonObject> => {
     try {
         const appServer = getRunningExpressApp()
 
@@ -2657,7 +2715,8 @@ const generateDocStoreToolDesc = async (
             const response = await llmNodeInstance.invoke(
                 DOCUMENTSTORE_TOOL_DESCRIPTION_PROMPT_GENERATOR.replace('{context}', chunksPageContent)
             )
-            return response
+            const content = extractResponseContent(response)
+            return { content }
         }
 
         throw new InternalFlowiseError(

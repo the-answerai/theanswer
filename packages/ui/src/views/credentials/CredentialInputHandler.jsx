@@ -11,6 +11,7 @@ import dynamic from 'next/dynamic'
 
 const Dropdown = dynamic(() => import('@/ui-component/dropdown/Dropdown').then((mod) => mod.Dropdown), { ssr: true })
 const Input = dynamic(() => import('@/ui-component/input/Input').then((mod) => mod.Input), { ssr: true })
+const SensitiveInput = dynamic(() => import('@/ui-component/input/SensitiveInput').then((mod) => mod.SensitiveInput), { ssr: false })
 const SwitchInput = dynamic(() => import('@/ui-component/switch/Switch').then((mod) => mod.SwitchInput), { ssr: true })
 const JsonEditorInput = dynamic(() => import('@/ui-component/json/JsonEditor').then((mod) => mod.JsonEditorInput), { ssr: false })
 const TooltipWithParser = dynamic(() => import('@/ui-component/tooltip/TooltipWithParser').then((mod) => mod.TooltipWithParser), {
@@ -19,7 +20,7 @@ const TooltipWithParser = dynamic(() => import('@/ui-component/tooltip/TooltipWi
 
 // ===========================|| NodeInputHandler ||=========================== //
 
-const CredentialInputHandler = ({ inputParam, data, disabled = false }) => {
+const CredentialInputHandler = ({ inputParam, data, disabled = false, onReveal }) => {
     const customization = useSelector((state) => state.customization)
     const ref = useRef(null)
 
@@ -94,7 +95,17 @@ const CredentialInputHandler = ({ inputParam, data, disabled = false }) => {
                                 value={data[inputParam.name] ?? inputParam.default ?? false}
                             />
                         )}
-                        {(inputParam.type === 'string' || inputParam.type === 'password' || inputParam.type === 'number') && (
+                        {(inputParam.type === 'url' || inputParam.type === 'password') && (
+                            <SensitiveInput
+                                key={inputParam.name}
+                                inputParam={inputParam}
+                                value={data[inputParam.name] ?? inputParam.default ?? ''}
+                                onChange={(newValue) => (data[inputParam.name] = newValue)}
+                                disabled={disabled}
+                                onReveal={onReveal ? () => onReveal(inputParam.name) : undefined}
+                            />
+                        )}
+                        {(inputParam.type === 'string' || inputParam.type === 'number') && (
                             <Input
                                 key={data[inputParam.name]}
                                 disabled={disabled || inputParam.disabled}
@@ -135,7 +146,8 @@ CredentialInputHandler.propTypes = {
     inputAnchor: PropTypes.object,
     inputParam: PropTypes.object,
     data: PropTypes.object,
-    disabled: PropTypes.bool
+    disabled: PropTypes.bool,
+    onReveal: PropTypes.func
 }
 
 export default CredentialInputHandler

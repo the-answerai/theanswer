@@ -1,3 +1,4 @@
+import { mergePlatformDataSourceOptions } from '../../../../src/aaiUtils'
 import { getBaseClasses } from '../../../../src/utils'
 import type { SaverOptions } from '../interface'
 import type { ICommonObject, IDatabaseEntity, INode, INodeData, INodeParams } from '../../../../src/Interface'
@@ -56,24 +57,22 @@ class PostgresAgentMemory_Memory implements INode {
 
         const threadId = options.sessionId || options.chatId
 
-        let datasourceOptions: ICommonObject = {
-            ...additionalConfiguration,
-            type: 'postgres'
-        }
-
         const user = process.env.AAI_DEFAULT_POSTGRES_AGENTMEMORY_USER
         const password = process.env.AAI_DEFAULT_POSTGRES_AGENTMEMORY_PASSWORD
         const _port = process.env.AAI_DEFAULT_POSTGRES_AGENTMEMORY_PORT || '5432'
         const port = Number.parseInt(_port)
-        datasourceOptions = {
-            ...datasourceOptions,
-            host: process.env.AAI_DEFAULT_POSTGRES_AGENTMEMORY_HOST,
-            port,
-            database: process.env.AAI_DEFAULT_POSTGRES_AGENTMEMORY_DATABASE,
-            username: user,
-            user: user,
-            password: password
-        }
+        const datasourceOptions: ICommonObject = mergePlatformDataSourceOptions(
+            {
+                type: 'postgres',
+                host: process.env.AAI_DEFAULT_POSTGRES_AGENTMEMORY_HOST,
+                port,
+                database: process.env.AAI_DEFAULT_POSTGRES_AGENTMEMORY_DATABASE,
+                username: user,
+                user: user,
+                password: password
+            },
+            additionalConfiguration
+        )
         const args: SaverOptions = {
             datasourceOptions,
             threadId,

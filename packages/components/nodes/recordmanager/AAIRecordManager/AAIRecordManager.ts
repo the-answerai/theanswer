@@ -2,7 +2,7 @@ import { ICommonObject, INode, INodeData, INodeParams } from '../../../src/Inter
 import { getBaseClasses } from '../../../src/utils'
 import { ListKeyOptions, RecordManagerInterface, UpdateOptions } from '@langchain/community/indexes/base'
 import { DataSource } from 'typeorm'
-import { generateSecureNamespace } from '../../../src/aaiUtils'
+import { generateSecureNamespace, mergePlatformDataSourceOptions } from '../../../src/aaiUtils'
 import { PostgresConnectionManager } from './utils'
 
 class AAIRecordManager_RecordManager implements INode {
@@ -131,15 +131,17 @@ class AAIRecordManager_RecordManager implements INode {
             }
         }
 
-        const postgresConnectionOptions = {
-            ...additionalConfiguration,
-            type: 'postgres',
-            host,
-            port,
-            username: user,
-            password,
-            database
-        }
+        const postgresConnectionOptions = mergePlatformDataSourceOptions(
+            {
+                type: 'postgres',
+                host,
+                port,
+                username: user,
+                password,
+                database
+            },
+            additionalConfiguration
+        )
 
         const args = {
             postgresConnectionOptions,

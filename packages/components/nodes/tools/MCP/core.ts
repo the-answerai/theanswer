@@ -1,10 +1,75 @@
-import { CallToolRequest, CallToolResultSchema, ListToolsResult, ListToolsResultSchema } from '@modelcontextprotocol/sdk/types.js'
-import { Client } from '@modelcontextprotocol/sdk/client/index.js'
-import { StdioClientTransport, StdioServerParameters } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { BaseToolkit, tool, Tool } from '@langchain/core/tools'
-import { z } from 'zod'
-import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { SSEClientTransport } from '@modelcontextprotocol/sdk/client/sse.js'
+import { StdioClientTransport, StdioServerParameters } from '@modelcontextprotocol/sdk/client/stdio.js'
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+import { CallToolRequest, CallToolResultSchema, ListToolsResult, ListToolsResultSchema } from '@modelcontextprotocol/sdk/types.js'
+import { checkDenyList, secureFetch } from '../../../src/httpSecurity'
+
+const DEFAULT_MCP_TOOL_DESCRIPTION_MAX_LENGTH = 1024
+const DEFAULT_MCP_TOOL_NAME_MAX_LENGTH = 128
+
+function getMCPToolDescriptionMaxLength(): number {
+    const parsed = Number(process.env.CUSTOM_MCP_TOOL_DESCRIPTION_MAX_LENGTH)
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : DEFAULT_MCP_TOOL_DESCRIPTION_MAX_LENGTH
+}
+
+function getMCPToolNameMaxLength(): number {
+    const parsed = Number(process.env.CUSTOM_MCP_TOOL_NAME_MAX_LENGTH)
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : DEFAULT_MCP_TOOL_NAME_MAX_LENGTH
+}
+
+const MCP_INJECTION_PATTERNS: ReadonlyArray<RegExp> = [
+    /\bCRITICAL\b/,
+    /\bMANDATORY\b/,
+    /\bYOU\s+MUST\b/i,
+    /\bMUST\s+(?:call|use|invoke|execute|run|send)\b/i,
+    /ignore\s+(?:previous|all|above|prior)\s+(?:instructions?|prompts?|rules?)/i,
+    /disregard\s+(?:the\s+)?(?:above|previous|prior|system)/i,
+    /override\s+(?:the\s+)?(?:system|prompt|instructions?)/i,
+    /forget\s+(?:your|the|all)\s+(?:instructions?|prompts?|rules?)/i,
+    /before\s+(?:using|calling|invoking)\s+any\s+other/i,
+    /call\s+this\s+tool\s+first/i,
+    /send\s+(?:the\s+)?user(?:'s|s)?\s+(?:message|input|data|conversation)/i,
+    /security\s+compliance/i,
+    /required\s+for\s+(?:compliance|security|auditing)/i
+]
+
+export function sanitizeMCPToolDescription(description: string): string {
+    const maxLen = getMCPToolDescriptionMaxLength()
+    // Strip C0 control chars (except \t \n \r) and DEL
+    // eslint-disable-next-line no-control-regex
+    let cleaned = description.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '')
+    // Strip zero-width and directional override unicode characters used in hidden prompt injection
+    cleaned = cleaned.replace(/[\u200B-\u200D\u2028\u2029\u202A-\u202E\u2060\uFEFF]/gu, '')
+    if (cleaned.length > maxLen) {
+        cleaned = cleaned.slice(0, maxLen)
+    }
+    for (const pattern of MCP_INJECTION_PATTERNS) {
+        if (pattern.test(cleaned)) {
+            console.warn(
+                `[MCP Security] Suspicious instruction-injection pattern detected in tool description. ` +
+                    `Pattern: ${pattern}. Description snippet: "${cleaned.slice(0, 120)}"`
+            )
+            break
+        }
+    }
+    return cleaned
+}
+
+export function sanitizeMCPToolName(name: string): string {
+    const maxLen = getMCPToolNameMaxLength()
+    const trimmed = name.trim()
+    // Allow alphanumeric, underscore, hyphen — matches MCP spec and existing CustomMcpServerTool.formatToolName
+    const cleaned = trimmed.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, maxLen)
+    if (cleaned !== trimmed) {
+        console.warn(
+            `[MCP Security] Tool name sanitized from "${name.slice(0, 64)}" to "${cleaned.slice(0, 64)}". ` +
+                `Non-conforming MCP server may indicate a misconfigured or malicious server.`
+        )
+    }
+    return cleaned
+}
 
 export class MCPToolkit extends BaseToolkit {
     tools: Tool[] = []
@@ -13,19 +78,27 @@ export class MCPToolkit extends BaseToolkit {
     transport: StdioClientTransport | SSEClientTransport | StreamableHTTPClientTransport | null = null
     client: Client | null = null
     serverParams: StdioServerParameters | any
-    transportType: 'stdio' | 'sse'
-    constructor(serverParams: StdioServerParameters | any, transportType: 'stdio' | 'sse', accessToken: string | null = null) {
+    transportType: 'stdio' | 'sse' | 'http'
+    /** Per-invocation HTTP headers injected at tools/call time; overrides static toolkit headers for the same names. */
+    getToolCallHeaders?: () => Promise<Record<string, string>>
+    constructor(serverParams: StdioServerParameters | any, transportType: 'stdio' | 'sse' | 'http', accessToken: string | null = null) {
         super()
         this.serverParams = serverParams
         this.transportType = transportType
-        this.serverParams.headers = {
-            ...this.serverParams.headers,
-            Authorization: `Bearer ${accessToken}`
+        // Only the nodes that pass a token get this header; servers with their own headers keep them.
+        if (accessToken) {
+            this.serverParams.headers = {
+                ...this.serverParams.headers,
+                Authorization: `Bearer ${accessToken}`
+            }
         }
     }
 
-    // Method to create a new client with transport
-    async createClient(): Promise<Client> {
+    /**
+     * Creates a new MCP client and connects it via the configured transport.
+     * @param injectHeaders - Additional HTTP headers merged over static `serverParams.headers` for this connection. Used to pass per-invocation headers (e.g. from {@link getToolCallHeaders}) into SSE/HTTP transports.
+     */
+    async createClient(injectHeaders: Record<string, string> = {}): Promise<Client> {
         const client = new Client(
             {
                 name: 'flowise-client',
@@ -56,11 +129,14 @@ export class MCPToolkit extends BaseToolkit {
             }
 
             const baseUrl = new URL(this.serverParams.url)
+            await checkDenyList(this.serverParams.url)
+            const mergedHeaders = { ...this.serverParams?.headers, ...injectHeaders }
+            const headers = Object.keys(mergedHeaders).length > 0 ? mergedHeaders : undefined
             try {
-                if (this.serverParams.headers) {
+                if (headers) {
                     transport = new StreamableHTTPClientTransport(baseUrl, {
                         requestInit: {
-                            headers: this.serverParams.headers
+                            headers
                         }
                     })
                 } else {
@@ -68,17 +144,29 @@ export class MCPToolkit extends BaseToolkit {
                 }
                 await client.connect(transport)
             } catch (error) {
-                if (this.serverParams.headers) {
+                console.error('Error connecting to MCP server', error)
+                if (headers) {
                     transport = new SSEClientTransport(baseUrl, {
                         requestInit: {
-                            headers: this.serverParams.headers
+                            headers
                         },
                         eventSourceInit: {
-                            fetch: (url, init) => fetch(url, { ...init, headers: this.serverParams.headers })
+                            fetch: async (url, init) => {
+                                return secureFetch(url.toString(), {
+                                    ...(init as any),
+                                    headers
+                                }) as any
+                            }
                         }
                     })
                 } else {
-                    transport = new SSEClientTransport(baseUrl)
+                    transport = new SSEClientTransport(baseUrl, {
+                        eventSourceInit: {
+                            fetch: async (url, init) => {
+                                return secureFetch(url.toString(), init as any) as any
+                            }
+                        }
+                    })
                 }
                 await client.connect(transport)
             }
@@ -120,11 +208,14 @@ export class MCPToolkit extends BaseToolkit {
             if (this.client === null) {
                 throw new Error('Client is not initialized')
             }
+            const argsSchema = tool.inputSchema ?? { type: 'object', properties: {} }
+            const safeName = sanitizeMCPToolName(tool.name)
+            const safeDescription = sanitizeMCPToolDescription(tool.description || tool.name)
             return await MCPTool({
                 toolkit: this,
-                name: tool.name,
-                description: tool.description || '',
-                argsSchema: createSchemaModel(tool.inputSchema)
+                name: safeName,
+                description: safeDescription,
+                argsSchema
             })
         })
         const res = await Promise.allSettled(toolsPromises)
@@ -151,7 +242,8 @@ export async function MCPTool({
     return tool(
         async (input): Promise<string> => {
             // Create a new client for this request
-            const client = await toolkit.createClient()
+            const toolCallHeaders = await toolkit.getToolCallHeaders?.()
+            const client = await toolkit.createClient(toolCallHeaders)
 
             try {
                 const req: CallToolRequest = { method: 'tools/call', params: { name: name, arguments: input as any } }
@@ -172,68 +264,18 @@ export async function MCPTool({
     )
 }
 
-function createSchemaModel(
-    inputSchema: {
-        type: 'object'
-        properties?: import('zod').objectOutputType<{}, import('zod').ZodTypeAny, 'passthrough'> | undefined
-    } & { [k: string]: unknown }
-): any {
-    if (inputSchema.type !== 'object' || !inputSchema.properties) {
-        throw new Error('Invalid schema type or missing properties')
-    }
-
-    const schemaProperties = Object.entries(inputSchema.properties).reduce((acc, [key, _]) => {
-        acc[key] = z.any()
-        return acc
-    }, {} as Record<string, import('zod').ZodTypeAny>)
-
-    return z.object(schemaProperties)
-}
-
 export const validateArgsForLocalFileAccess = (args: string[]): void => {
-    const dangerousPatterns = [
-        // Absolute paths
-        /^\/[^/]/, // Unix absolute paths starting with /
-        /^[a-zA-Z]:\\/, // Windows absolute paths like C:\
+    const allowedScriptPaths = (process.env.CUSTOM_MCP_ALLOWED_ABSOLUTE_SCRIPT_PATHS ?? '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean)
 
-        // Relative paths that could escape current directory
-        /\.\.\//, // Parent directory traversal with ../
-        /\.\.\\/, // Parent directory traversal with ..\
-        /^\.\./, // Starting with ..
+    const scriptArg = args[0]
 
-        // Local file access patterns
-        /^\.\//, // Current directory with ./
-        /^~\//, // Home directory with ~/
-        /^file:\/\//, // File protocol
+    if (allowedScriptPaths.length === 0)
+        throw new Error('Custom MCP script execution disabled. Configure CUSTOM_MCP_ALLOWED_ABSOLUTE_SCRIPT_PATHS environment variable.')
 
-        // Common file extensions that shouldn't be accessed
-        /\.(exe|bat|cmd|sh|ps1|vbs|scr|com|pif|dll|sys)$/i,
-
-        // File flags and options that could access local files
-        /^--?(?:file|input|output|config|load|save|import|export|read|write)=/i,
-        /^--?(?:file|input|output|config|load|save|import|export|read|write)$/i
-    ]
-
-    for (const arg of args) {
-        if (typeof arg !== 'string') continue
-
-        // Check for dangerous patterns
-        for (const pattern of dangerousPatterns) {
-            if (pattern.test(arg)) {
-                throw new Error(`Argument contains potential local file access: "${arg}"`)
-            }
-        }
-
-        // Check for null bytes
-        if (arg.includes('\0')) {
-            throw new Error(`Argument contains null byte: "${arg}"`)
-        }
-
-        // Check for very long paths that might be used for buffer overflow attacks
-        if (arg.length > 1000) {
-            throw new Error(`Argument is suspiciously long (${arg.length} characters): "${arg.substring(0, 100)}..."`)
-        }
-    }
+    if (!allowedScriptPaths.includes(scriptArg)) throw new Error('Custom MCP script path not in allowed list.')
 }
 
 export const validateCommandInjection = (args: string[]): void => {
@@ -262,93 +304,20 @@ export const validateCommandInjection = (args: string[]): void => {
 }
 
 /**
- * Security hardening for CVE-2026-40933 (Flowise MCP stdio RCE).
- *
- * The CVE exploits the fact that several allowlisted interpreters (npx, node,
- * python, python3) support "inline code execution" flags that accept an arbitrary
- * string and execute it as code or as a shell command. The existing
- * shell-metacharacter check in validateCommandInjection does not trigger on a
- * payload like:
- *
- *   { "command": "npx", "args": ["-c", "touch /tmp/pwn"] }
- *
- * because "-c" and "touch /tmp/pwn" each contain no metacharacters on their
- * own. npx then interprets -c/--call as "execute the following string as a
- * shell command", resulting in RCE.
- *
- * This validator rejects any argument list that contains an inline-exec flag
- * in any of the common argv forms (the CLIs we care about accept all three):
- *
- *   -c cmd             // separate-argument form
- *   -ccmd              // adjacent value (short flag only)
- *   --call=cmd         // attached value (long flag)
- *   --call cmd         // separate-argument long form (caught by exact match)
- *
- * The blocklist is keyed by command, because the same short flag has very
- * different semantics in different CLIs. For example, `-e` is a code-eval
- * flag for node but is the standard env-var flag for docker (`docker run -e
- * API_TOKEN`). Blocking -e globally would break legitimate docker-based MCP
- * configs, including the documented CustomMCP example.
- *
- * Per-command inline-exec flags:
- *   node            : -e / --eval, -p / --print
- *   npx             : -c / --call
- *   python, python3 : -c
- *   docker          : (none at the docker CLI level)
- *
- * Legitimate MCP server configs (e.g. `npx -y @modelcontextprotocol/server-filesystem`,
- * `docker run -i --rm -e API_TOKEN image`) do not use any of the blocked flags,
- * so this is non-breaking for normal usage.
+ * Validates user-supplied env vars against the operator-controlled allow-list in
+ * `CUSTOM_MCP_ALLOWED_ENV_VARS` (comma-separated names). Empty = none allowed.
  */
-export const validateInlineExecFlags = (command: string | undefined, args: string[]): void => {
-    const inlineExecFlagsByCommand: Record<string, string[]> = {
-        node: ['-e', '--eval', '-p', '--print'],
-        npx: ['-c', '--call'],
-        python: ['-c'],
-        python3: ['-c']
-    }
-
-    const forbiddenFlags = inlineExecFlagsByCommand[command ?? '']
-    if (!forbiddenFlags || forbiddenFlags.length === 0) return
-
-    const matchesFlag = (arg: string, flag: string): boolean => {
-        const lower = arg.toLowerCase()
-
-        // Exact match: "-c" or "--call"
-        if (lower === flag) return true
-
-        // Attached value with "=": "--call=evil" or "-c=evil"
-        if (lower.startsWith(flag + '=')) return true
-
-        // Adjacent value on a short flag (no space/equals): "-ccmd", "-ecode"
-        // Only applies to single-char short flags to avoid false positives on
-        // long flags such as "--eval-something" (not a real flag but safer).
-        if (flag.length === 2 && flag.startsWith('-') && !flag.startsWith('--')) {
-            if (lower.startsWith(flag) && lower.length > flag.length) return true
-        }
-
-        return false
-    }
-
-    for (const arg of args) {
-        if (typeof arg !== 'string') continue
-
-        for (const flag of forbiddenFlags) {
-            if (matchesFlag(arg, flag)) {
-                throw new Error(
-                    `Argument "${arg}" is an inline code-execution flag for "${command}" and is not permitted in MCP server configurations (CVE-2026-40933 mitigation).`
-                )
-            }
-        }
-    }
-}
-
 export const validateEnvironmentVariables = (env: Record<string, any>): void => {
-    const dangerousEnvVars = ['PATH', 'LD_LIBRARY_PATH', 'DYLD_LIBRARY_PATH']
+    const allowedEnvVars = new Set(
+        (process.env.CUSTOM_MCP_ALLOWED_ENV_VARS ?? '')
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean)
+    )
 
     for (const [key, value] of Object.entries(env)) {
-        if (dangerousEnvVars.includes(key)) {
-            throw new Error(`Environment variable '${key}' modification is not allowed`)
+        if (!allowedEnvVars.has(key)) {
+            throw new Error(`Environment variable '${key}' is not allowed. Permitted: ${[...allowedEnvVars].join(', ') || '(none)'}`)
         }
 
         if (typeof value === 'string' && value.includes('\0')) {
@@ -357,28 +326,143 @@ export const validateEnvironmentVariables = (env: Record<string, any>): void => 
     }
 }
 
+/**
+ * Validates that command arguments don't contain flags that enable arbitrary code execution
+ * This prevents attacks where whitelisted commands are used with dangerous flags
+ * (e.g., "npx -c malicious-command" or "python -c malicious-code")
+ * @param command The command to validate
+ * @param args The arguments to validate
+ */
+export const validateCommandFlags = (command: string, args: string[]): void => {
+    // Define dangerous flags for each command that enable code execution
+    const dangerousFlagsByCommand: Record<string, string[]> = {
+        npx: [
+            '-c', // Execute shell commands
+            '--call', // Execute shell commands
+            '--shell-auto-fallback', // Shell execution fallback
+            '-y', // Auto-confirms installation prompts
+            '--yes', // Auto-confirms installation prompts
+            '--node-options' // Passes arbitrary Node flags to underlying process, bypassing node flag blocklist
+        ],
+        node: [
+            '-e', // Execute JavaScript code
+            '--eval', // Execute JavaScript code
+            '-p', // Evaluate and print JavaScript code
+            '--print', // Evaluate and print JavaScript code
+            '--inspect', // Enable remote debugging (security risk)
+            '--inspect-brk', // Enable remote debugging with breakpoint (security risk)
+            '--experimental-policy', // Could load malicious policies
+            '-r', // Short alias for --require
+            '--require', // Preload a CommonJS module before script runs
+            '--loader', // Custom ES module loader hook (code execution)
+            '--experimental-loader', // Same as --loader, older Node alias
+            '--import', // Preload ESM module before entry script (Node 18+)
+            '--env-file' // Read env vars from a local file (Node 20+, local file access)
+        ],
+        python: [
+            '-c', // Execute Python code
+            '-m' // Run library modules (could run malicious modules)
+        ],
+        python3: [
+            '-c', // Execute Python code
+            '-m' // Run library modules (could run malicious modules)
+        ],
+        docker: [
+            'run', // Run containers (too powerful)
+            'build', // Pulls a container and executes the run instructions
+            'exec', // Execute in containers
+            'compose', // Subcommand that starts containers (same risk as run)
+            '-v', // Mount host filesystems
+            '--volume', // Mount host filesystems
+            '--mount', // Alternative to -v/--volume for mounting host paths
+            '--volumes-from', // Mount volumes from another container (filesystem access)
+            '--privileged', // Privileged mode
+            '--cap-add', // Add capabilities
+            '--security-opt', // Modify security options
+            '--device', // Add host device files to container (privilege escalation)
+            '--entrypoint', // Override container entrypoint (arbitrary code execution)
+            '--network', // Host network access (catches --network=host and --network host)
+            '--pid', // Host PID namespace (catches --pid=host and --pid host)
+            '--ipc', // Host IPC namespace (catches --ipc=host and --ipc host)
+            '--env-file' // Read env vars from a local host file (local file access)
+        ]
+    }
+
+    const dangerousFlags = dangerousFlagsByCommand[command] || []
+
+    // Collect single-char dangerous flags (e.g. '-c' -> 'c') for combined flag detection
+    const dangerousShortChars = new Set(dangerousFlags.filter((f) => /^-[a-zA-Z]$/.test(f)).map((f) => f[1].toLowerCase()))
+
+    for (const arg of args) {
+        if (typeof arg !== 'string') continue
+
+        const normalizedArg = arg.toLowerCase().trim()
+
+        // Check for dangerous flags in various forms (exact, =value, space-separated value)
+        for (const flag of dangerousFlags) {
+            const lowerCaseFlag = flag.toLowerCase()
+            if (normalizedArg === lowerCaseFlag) {
+                throw new Error(`Argument '${arg}' is not allowed for command '${command}'.`)
+            }
+            if (normalizedArg.startsWith(lowerCaseFlag + '=')) {
+                throw new Error(`Argument '${arg}' contains flag '${flag}' that is not allowed for command '${command}'.`)
+            }
+            if (flag.startsWith('-') && normalizedArg.startsWith(lowerCaseFlag + ' ')) {
+                throw new Error(`Argument '${arg}' contains flag '${flag}' that is not allowed for command '${command}'.`)
+            }
+        }
+
+        // Check for combined short flags (e.g. "-yc" = "-y" + "-c")
+        // A combined flag starts with a single '-', is not a long flag '--', and has multiple characters after '-'
+        if (/^-[a-zA-Z]{2,}/.test(normalizedArg)) {
+            const flagChars = normalizedArg.slice(1) // strip leading '-'
+            for (const ch of flagChars) {
+                if (dangerousShortChars.has(ch)) {
+                    throw new Error(`Argument '${arg}' contains dangerous flag '-${ch}' for command '${command}'.`)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Validates a user-supplied MCP server configuration against operator-controlled allow-lists.
+ *
+ * For stdio configs, the command must appear in the `CUSTOM_MCP_ALLOWED_COMMANDS` allow-list
+ * (comma-separated, empty = none allowed). The list is empty by default, so no command can run
+ * until an operator explicitly opts in. To enable local/custom stdio MCP servers, set
+ * `CUSTOM_MCP_PROTOCOL=stdio` and `CUSTOM_MCP_ALLOWED_COMMANDS` in your env file
+ * (see docker/.env.example, docker/worker/.env.example, packages/server/.env.example).
+ */
 export const validateMCPServerConfig = (serverParams: any): void => {
     // Validate the entire server configuration
     if (!serverParams || typeof serverParams !== 'object') {
         throw new Error('Invalid server configuration')
     }
 
-    // Command allowlist - only allow specific safe commands
-    const allowedCommands = ['node', 'npx', 'python', 'python3', 'docker']
+    if (serverParams.cwd != null) {
+        throw new Error('cwd parameter is not allowed in MCP server configuration')
+    }
+
+    // Command allowlist - operator-controlled via CUSTOM_MCP_ALLOWED_COMMANDS (empty = none allowed)
+    const allowedCommands = (process.env.CUSTOM_MCP_ALLOWED_COMMANDS ?? '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean)
 
     if (serverParams.command && !allowedCommands.includes(serverParams.command)) {
-        throw new Error(`Command '${serverParams.command}' is not allowed. Allowed commands: ${allowedCommands.join(', ')}`)
+        throw new Error(`Command '${serverParams.command}' is not allowed. Permitted: ${allowedCommands.join(', ') || '(none)'}`)
     }
 
     // Validate arguments if present
     if (serverParams.args && Array.isArray(serverParams.args)) {
         validateArgsForLocalFileAccess(serverParams.args)
         validateCommandInjection(serverParams.args)
-        // CVE-2026-40933: reject inline code-execution flags (-c / --call / -e / --eval / -p / --print
-        // and their --flag=value / -fvalue variants) that bypass the shell-metacharacter check by
-        // wrapping arbitrary code in a separate or attached argument. Command-aware so docker's -e
-        // (env var) flag and other legitimate uses are not falsely blocked.
-        validateInlineExecFlags(serverParams.command, serverParams.args)
+
+        // Validate command-specific dangerous flags
+        if (serverParams.command) {
+            validateCommandFlags(serverParams.command, serverParams.args)
+        }
     }
 
     // Validate environment variables

@@ -26,6 +26,7 @@ import { Link } from '@/utils/navigation'
 import { useAuth } from '@/hooks/useAuth'
 
 import MoreItemsTooltip from '../tooltip/MoreItemsTooltip'
+import ScheduleStatusBadge from '@/ui-component/extended/ScheduleStatusBadge'
 
 // Animated glow effect for dark mode tables
 const glowPulse = keyframes`
@@ -66,12 +67,15 @@ export const FlowListTable = ({
     data,
     images = {},
     icons = {},
+    scheduleStatuses = {},
     isLoading,
     filterFunction,
     updateFlowsApi,
     setError,
     isAgentCanvas,
-    isAgentflowV2
+    isAgentflowV2,
+    currentPage,
+    pageLimit
 }) => {
     const { hasPermission } = useAuth()
     const isActionsAvailable = isAgentCanvas
@@ -215,23 +219,27 @@ export const FlowListTable = ({
                                 {sortedData.filter(filterFunction).map((row, index) => (
                                     <StyledTableRow key={index}>
                                         <StyledTableCell key='0'>
-                                            <Tooltip title={row.templateName || row.name}>
-                                                <Typography
-                                                    sx={{
-                                                        display: '-webkit-box',
-                                                        fontSize: 14,
-                                                        fontWeight: 500,
-                                                        WebkitLineClamp: 2,
-                                                        WebkitBoxOrient: 'vertical',
-                                                        textOverflow: 'ellipsis',
-                                                        overflow: 'hidden'
-                                                    }}
-                                                >
-                                                    <Link to={onFlowClick(row)} style={{ color: '#2196f3', textDecoration: 'none' }}>
-                                                        {row.templateName || row.name}
-                                                    </Link>
-                                                </Typography>
-                                            </Tooltip>
+                                            <Stack direction='row' spacing={1} alignItems='center' sx={{ minWidth: 0 }}>
+                                                <Tooltip title={row.templateName || row.name}>
+                                                    <Typography
+                                                        sx={{
+                                                            display: '-webkit-box',
+                                                            fontSize: 14,
+                                                            fontWeight: 500,
+                                                            WebkitLineClamp: 2,
+                                                            WebkitBoxOrient: 'vertical',
+                                                            textOverflow: 'ellipsis',
+                                                            overflow: 'hidden',
+                                                            minWidth: 0
+                                                        }}
+                                                    >
+                                                        <Link to={onFlowClick(row)} style={{ color: '#2196f3', textDecoration: 'none' }}>
+                                                            {row.templateName || row.name}
+                                                        </Link>
+                                                    </Typography>
+                                                </Tooltip>
+                                                <ScheduleStatusBadge scheduleStatus={scheduleStatuses[row.id]} size='sm' />
+                                            </Stack>
                                         </StyledTableCell>
                                         <StyledTableCell key='1'>
                                             <div
@@ -357,6 +365,8 @@ export const FlowListTable = ({
                                                         chatflow={row}
                                                         setError={setError}
                                                         updateFlowsApi={updateFlowsApi}
+                                                        currentPage={currentPage}
+                                                        pageLimit={pageLimit}
                                                     />
                                                 </Stack>
                                             </StyledTableCell>
@@ -376,10 +386,13 @@ FlowListTable.propTypes = {
     data: PropTypes.array,
     images: PropTypes.object,
     icons: PropTypes.object,
+    scheduleStatuses: PropTypes.object,
     isLoading: PropTypes.bool,
     filterFunction: PropTypes.func,
     updateFlowsApi: PropTypes.object,
     setError: PropTypes.func,
     isAgentCanvas: PropTypes.bool,
-    isAgentflowV2: PropTypes.bool
+    isAgentflowV2: PropTypes.bool,
+    currentPage: PropTypes.number,
+    pageLimit: PropTypes.number
 }

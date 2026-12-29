@@ -1,12 +1,12 @@
 import { Request } from 'express'
 import { StatusCodes } from 'http-status-codes'
 import { utilBuildChatflow } from '../../utils/buildChatflow'
+import { ChatType, IUser } from '../../Interface'
 import { InternalFlowiseError } from '../../errors/internalFlowiseError'
 import { getErrorMessage } from '../../errors/utils'
 import chatflowsService from '../chatflows'
-import { IUser } from '../../Interface'
 
-const buildChatflow = async (req: Request) => {
+const buildChatflow = async (req: Request, chatType?: ChatType) => {
     try {
         const { chatId, question: prompt, overrideConfig } = req.body
         const chatflowId = req.params.id
@@ -57,7 +57,7 @@ const buildChatflow = async (req: Request) => {
                 req.body.overrideConfig = overrideConfig
             }
         }
-        const dbResponse = await utilBuildChatflow(req)
+        const dbResponse = await utilBuildChatflow(req, false, chatType)
         // After successful response, upsert the chat
         if (dbResponse.chatId) {
             await chatflowsService.upsertChat({

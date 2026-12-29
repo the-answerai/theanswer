@@ -5,7 +5,7 @@ import { TypeORMVectorStore, TypeORMVectorStoreArgs, TypeORMVectorStoreDocument 
 import { VectorStore } from '@langchain/core/vectorstores'
 import { Document } from '@langchain/core/documents'
 import { Pool } from 'pg'
-import { generateSecureNamespace } from '../../../../src/aaiUtils'
+import { generateSecureNamespace, mergePlatformDataSourceOptions } from '../../../../src/aaiUtils'
 
 // Security helper functions
 function createSecurityFilters(options: ICommonObject, namespace: string): any {
@@ -47,8 +47,7 @@ export class AAITypeORMDriver extends AAIVectorStoreDriver {
                 }
             }
 
-            this._postgresConnectionOptions = {
-                ...additionalConfiguration,
+            const connectionOptions = {
                 type: 'postgres',
                 host: this.getHost(),
                 port: this.getPort(),
@@ -57,7 +56,11 @@ export class AAITypeORMDriver extends AAIVectorStoreDriver {
                 user: this.getUser(), // Required by Pool in similaritySearchVectorWithScore
                 password: this.getPassword(),
                 database: this.getDatabase()
-            } as DataSourceOptions
+            }
+            this._postgresConnectionOptions = mergePlatformDataSourceOptions(
+                connectionOptions,
+                additionalConfiguration
+            ) as unknown as DataSourceOptions
 
             // Prevent using default MySQL port, otherwise will throw uncaught error and crashing the app
             if (this.getPort() === 3006) {

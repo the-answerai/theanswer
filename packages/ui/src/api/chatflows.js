@@ -43,6 +43,18 @@ const getChatflowVersion = (id, version) => client.get(`/chatflows/${id}/version
 
 const rollbackChatflowToVersion = (id, version) => client.post(`/admin/chatflows/${id}/rollback/${version}`)
 
+const setWebhookSecret = (id) => client.post(`/chatflows/${id}/webhook-secret`)
+
+const clearWebhookSecret = (id) => client.delete(`/chatflows/${id}/webhook-secret`)
+
+const getScheduleStatus = (id) => client.get(`/chatflows/${id}/schedule/status`)
+
+const toggleScheduleEnabled = (id, enabled) => client.patch(`/chatflows/${id}/schedule/enabled`, { enabled })
+
+const getScheduleTriggerLogs = (id, params) => client.get(`/chatflows/${id}/schedule/trigger-logs`, { params })
+
+const deleteScheduleTriggerLogs = (id, logIds) => client.delete(`/chatflows/${id}/schedule/trigger-logs`, { data: { logIds } })
+
 export default {
     getAllChatflows,
     getAllAgentflows,
@@ -61,5 +73,11 @@ export default {
     getChatflowVersions,
     getChatflowVersion,
     rollbackChatflowToVersion,
-    getHasChatflowChanged
+    getHasChatflowChanged,
+    setWebhookSecret,
+    clearWebhookSecret,
+    getScheduleStatus,
+    toggleScheduleEnabled,
+    getScheduleTriggerLogs,
+    deleteScheduleTriggerLogs
 }

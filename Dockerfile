@@ -4,7 +4,7 @@
 # If you need more help, visit the Dockerfile reference guide at
 # https://docs.docker.com/go/dockerfile-reference/
 
-FROM --platform=linux/amd64 node:20-alpine as base
+FROM --platform=linux/amd64 node:24-alpine as base
 
 # Add metadata labels
 LABEL maintainer="AnswerAI Team"
@@ -24,7 +24,7 @@ RUN apk add --no-cache chromium
 RUN apk add --no-cache curl
 
 #install PNPM globaly
-RUN npm install -g pnpm turbo@1
+RUN npm install -g pnpm@10.28.2 turbo@1
 RUN pnpm config set store-dir /root/.pnpm-store
 
 ENV PUPPETEER_SKIP_DOWNLOAD=true

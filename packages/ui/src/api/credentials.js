@@ -16,6 +16,8 @@ const updateCredential = (id, body) => client.put(`/credentials/${id}`, body)
 
 const deleteCredential = (id) => client.delete(`/credentials/${id}`)
 
+const revealCredential = (id) => client.get(`/credentials/${id}/reveal`)
+
 // AAI
 const refreshAccessToken = (body) => client.post(`/credentials/refresh-token`, body)
 
@@ -33,6 +35,7 @@ export default {
     createCredential,
     updateCredential,
     deleteCredential,
+    revealCredential,
     // AAI
     refreshAccessToken,
     getOrgCredentials,

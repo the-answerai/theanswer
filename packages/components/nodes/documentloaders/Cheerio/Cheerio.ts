@@ -1,12 +1,13 @@
-import { TextSplitter } from 'langchain/text_splitter'
-import omit from 'lodash/omit'
-import { CheerioWebBaseLoader, WebBaseLoaderParams } from '@langchain/community/document_loaders/web/cheerio'
+import { TextSplitter } from '@langchain/textsplitters'
+import { omit } from 'lodash'
+import { CheerioWebBaseLoader, CheerioWebBaseLoaderParams } from '@langchain/community/document_loaders/web/cheerio'
 import { Document } from '@langchain/core/documents'
 import { test } from 'linkifyjs'
 import { parse } from 'css-what'
 import { SelectorType } from 'cheerio'
 import { ICommonObject, INodeOutputsValue, IDocument, INode, INodeData, INodeParams } from '../../../src/Interface'
 import { handleEscapeCharacters, webCrawl, xmlScrape } from '../../../src/utils'
+import { checkDenyList, secureFetch } from '../../../src/httpSecurity'
 
 class CustomCheerioLoader extends CheerioWebBaseLoader {
     // Additional parameters for customizing the loader's behavior
@@ -18,7 +19,7 @@ class CustomCheerioLoader extends CheerioWebBaseLoader {
      * @param fields - Parameters for the web base loader.
      * @param otherParams - Additional parameters including output format and exclude selector.
      */
-    constructor(webPath: string, fields: WebBaseLoaderParams, otherParams: { outputFormat?: string; excludeSelector?: string }) {
+    constructor(webPath: string, fields: CheerioWebBaseLoaderParams, otherParams: { outputFormat?: string; excludeSelector?: string }) {
         super(webPath, fields)
         this.otherParams = otherParams
     }
@@ -215,9 +216,9 @@ class Cheerio_DocumentLoaders implements INode {
             throw new Error('Invalid URL')
         }
 
-        let params: WebBaseLoaderParams = {}
-
         const selector: SelectorType = nodeData.inputs?.selector as SelectorType
+
+        let params: CheerioWebBaseLoaderParams = {}
         if (selector) {
             parse(selector) // comes with cheerio - will throw error if invalid
             params['selector'] = selector
@@ -225,14 +226,23 @@ class Cheerio_DocumentLoaders implements INode {
 
         async function cheerioLoader(url: string): Promise<any> {
             try {
+                await checkDenyList(url)
                 let docs: IDocument[] = []
                 if (url.endsWith('.pdf')) {
                     if (process.env.DEBUG === 'true')
                         options.logger.info(`[${orgId}]: CheerioWebBaseLoader does not support PDF files: ${url}`)
                     return docs
                 }
-
-                const loader: CustomCheerioLoader = new CustomCheerioLoader(url, params, outputParams)
+                const loader = new CustomCheerioLoader(url, params, outputParams)
+                loader.scrape = async () => {
+                    const { load } = await CheerioWebBaseLoader.imports()
+                    const response = await secureFetch(url, {
+                        signal: loader.timeout ? AbortSignal.timeout(loader.timeout) : undefined,
+                        headers: loader.headers
+                    } as any)
+                    const html = loader.textDecoder?.decode(await response.arrayBuffer()) ?? (await response.text())
+                    return load(html)
+                }
                 docs = await loader.load()
 
                 if (textSplitter) {

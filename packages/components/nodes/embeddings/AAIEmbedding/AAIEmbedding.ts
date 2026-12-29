@@ -1,6 +1,7 @@
-import { ClientOptions, OpenAIEmbeddings, OpenAIEmbeddingsParams } from '@langchain/openai'
+import { OpenAIEmbeddings, OpenAIEmbeddingsParams } from '@langchain/openai'
 import { ICommonObject, INode, INodeData, INodeOptionsValue, INodeParams } from '../../../src/Interface'
 import { getBaseClasses } from '../../../src/utils'
+import { rejectEndpointOverrides } from '../../../src/aaiUtils'
 import { MODEL_TYPE, getModels } from '../../../src/modelLoader'
 
 class AAIEmbedding_Embeddings implements INode {
@@ -55,13 +56,6 @@ class AAIEmbedding_Embeddings implements INode {
                 additionalParams: true
             },
             {
-                label: 'BasePath',
-                name: 'basepath',
-                type: 'string',
-                optional: true,
-                additionalParams: true
-            },
-            {
                 label: 'Dimensions',
                 name: 'dimensions',
                 type: 'number',
@@ -82,9 +76,10 @@ class AAIEmbedding_Embeddings implements INode {
         const stripNewLines = nodeData.inputs?.stripNewLines as boolean
         const batchSize = nodeData.inputs?.batchSize as string
         const timeout = nodeData.inputs?.timeout as string
-        const basePath = nodeData.inputs?.basepath as string
         const modelName = nodeData.inputs?.modelName as string
         const dimensions = nodeData.inputs?.dimensions as string
+
+        rejectEndpointOverrides(nodeData, ['basepath'], this.label)
 
         // Get OpenAI API key from environment variable
         const openAIApiKey = process.env.AAI_DEFAULT_OPENAI_API_KEY
@@ -93,7 +88,7 @@ class AAIEmbedding_Embeddings implements INode {
             throw new Error('AAI_DEFAULT_OPENAI_API_KEY environment variable is not set')
         }
 
-        const obj: Partial<OpenAIEmbeddingsParams> & { apiKey?: string; openAIApiKey?: string; configuration?: ClientOptions } = {
+        const obj: Partial<OpenAIEmbeddingsParams> & { apiKey?: string; openAIApiKey?: string } = {
             apiKey: openAIApiKey,
             openAIApiKey,
             modelName
@@ -103,12 +98,6 @@ class AAIEmbedding_Embeddings implements INode {
         if (batchSize) obj.batchSize = Number.parseInt(batchSize, 10)
         if (timeout) obj.timeout = Number.parseInt(timeout, 10)
         if (dimensions) obj.dimensions = Number.parseInt(dimensions, 10)
-
-        if (basePath) {
-            obj.configuration = {
-                baseURL: basePath
-            }
-        }
 
         const model = new OpenAIEmbeddings(obj)
         return model
